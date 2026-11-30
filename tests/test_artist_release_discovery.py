@@ -125,5 +125,72 @@ class ArtistReleaseDiscoveryTests(unittest.TestCase):
         )
 
 
+
+    def test_reads_full_album_catalog_beyond_artist_summary(self):
+        ytmusic = Mock()
+        ytmusic.get_artist.return_value = {
+            "singles": {"results": []},
+            "albums": {
+                "browseId": "UC_ARTIST",
+                "params": "ALBUMS_PARAMS",
+                "results": [
+                    {
+                        "title": "Álbum destacado",
+                        "browseId": "MPREb_FEATURED",
+                        "type": "Album",
+                        "year": "2026",
+                    }
+                ],
+            },
+        }
+        ytmusic.get_artist_albums.return_value = [
+            {
+                "title": "Álbum reciente no incluido en el resumen",
+                "browseId": "MPREb_RECENT",
+                "type": "Album",
+                "year": "2026",
+            }
+        ]
+        ytmusic.get_album.side_effect = [
+            {
+                "title": "Álbum reciente no incluido en el resumen",
+                "type": "Album",
+                "year": "2026",
+                "tracks": [
+                    {
+                        "videoId": "VIDEO_ALBUM_RECIENTE",
+                        "title": "Tema del álbum reciente",
+                        "artists": [{"name": "Artista de prueba"}],
+                    }
+                ],
+            },
+            {
+                "title": "Álbum destacado",
+                "type": "Album",
+                "year": "2026",
+                "tracks": [],
+            },
+        ]
+
+        canciones = bot.obtener_lanzamientos_artista(
+            ytmusic,
+            {
+                "nombre": "Artista de prueba",
+                "channel_id": "UC_ARTIST",
+            },
+        )
+
+        ytmusic.get_artist_albums.assert_called_once_with(
+            "UC_ARTIST",
+            "ALBUMS_PARAMS",
+            limit=None,
+            order="Recency",
+        )
+        self.assertEqual(
+            [cancion["id"] for cancion in canciones],
+            ["video:VIDEO_ALBUM_RECIENTE"],
+        )
+        self.assertEqual(canciones[0]["tipo"], "Album")
+
 if __name__ == "__main__":
     unittest.main()
