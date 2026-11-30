@@ -2826,7 +2826,7 @@ def main():
     except Exception as error:
         print(
             "ERROR: No se pudo contactar con Telegram "
-            f"para validar el token: {error}"
+            f"para validar el token ({type(error).__name__})."
         )
         raise SystemExit(1)
 
