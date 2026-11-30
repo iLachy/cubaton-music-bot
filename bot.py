@@ -1002,105 +1002,99 @@ def obtener_lanzamientos_artista(
         # SINGLES
         # ========================================================
 
-        singles = datos.get(
-            "singles",
-            {}
-        )
+        # En ytmusicapi, singles.results contiene lanzamientos (browseId),
+        # no pistas con videoId. Para obtener las canciones hay que pedir
+        # el catálogo completo con get_artist_albums() y abrir cada single.
+        singles = datos.get("singles", {})
+        singles_browse_id = singles.get("browseId")
+        singles_params = singles.get("params")
 
-        resultados_singles = (
-            singles.get(
-                "results",
-                []
-            )
-        )
-
-        for single in resultados_singles:
-
-            video_id = single.get(
-                "videoId"
+        if singles.get("results") and not (singles_browse_id and singles_params):
+            print(
+                f"AVISO: {nombre} tiene singles en get_artist(), pero "
+                "faltan browseId/params para consultar el catálogo completo."
             )
 
-            if not video_id:
-                continue
+        if singles_browse_id and singles_params:
+            try:
+                lanzamientos_singles = ytmusic.get_artist_albums(
+                    singles_browse_id,
+                    singles_params,
+                    limit=None,
+                    order="Recency",
+                )
+            except Exception as error:
+                print(
+                    f"ERROR obteniendo lista completa de singles "
+                    f"para {nombre} ({channel_id}): {error}"
+                )
+                lanzamientos_singles = None
 
-            cancion_id = f"video:{video_id}"
+            for single in lanzamientos_singles or []:
+                browse_id = single.get("browseId")
+                if not browse_id:
+                    continue
 
-            # Si ya fue encontrada en otro canal,
-            # no se vuelve a procesar.
-            if cancion_id in canciones_procesadas:
-                continue
+                titulo_single = single.get("title") or "Sin título"
 
-            titulo = single.get(
-                "title"
-            )
-
-            if not titulo:
-                continue
-
-            artistas = (
-                extraer_artistas_de_objetos(
-                    single.get(
-                        "artists"
+                try:
+                    datos_single = ytmusic.get_album(browse_id)
+                except Exception as error:
+                    print(
+                        f"ERROR obteniendo el single {titulo_single} "
+                        f"({browse_id}) de {nombre}: {error}"
                     )
+                    continue
+
+                if not datos_single:
+                    continue
+
+                tipo_single = str(
+                    datos_single.get("type")
+                    or single.get("type")
+                    or "Single"
+                ).strip()
+                if tipo_single.casefold() == "ep":
+                    tipo_single = "EP"
+                elif tipo_single.casefold() in ("album", "álbum"):
+                    tipo_single = "Album"
+                else:
+                    tipo_single = "Single"
+
+                anio_single = (
+                    datos_single.get("year")
+                    or single.get("year", "")
                 )
-            )
+                tracks_single = datos_single.get("tracks") or []
 
-            if not artistas:
-                artistas = [
-                    nombre
-                ]
+                for track in tracks_single:
+                    video_id = track.get("videoId")
+                    if not video_id:
+                        continue
 
-            anio = single.get(
-                "year",
-                ""
-            )
+                    cancion_id = f"video:{video_id}"
+                    if cancion_id in canciones_procesadas:
+                        continue
 
-            album_single = single.get("album")
-            album_single_id = None
-            if isinstance(album_single, dict):
-                album_single_id = (
-                    album_single.get("id")
-                    or album_single.get("browseId")
-                )
+                    cancion = crear_cancion_desde_track(
+                        track,
+                        nombre,
+                        tipo_single,
+                        anio_single,
+                        titulo_lanzamiento=titulo_single,
+                        album_browse_id=browse_id,
+                    )
+                    if not cancion:
+                        continue
 
-            cancion = (
-                crear_cancion_desde_track(
-                    {
-                        "videoId": video_id,
-                        "title": titulo,
-                        "artists": [
-                            {
-                                "name":
-                                artista_nombre
-                            }
-                            for artista_nombre
-                            in artistas
-                        ],
-                    },
-                    nombre,
-                    "Single",
-                    anio,
-                    titulo_lanzamiento=titulo,
-                    album_browse_id=album_single_id,
-                )
-            )
-
-            if cancion:
-
-                cancion["_canal_origen"] = channel_id
-                cancion["_orden_origen"] = len(canciones)
-                cancion["_fuente_solo_ultima"] = (
-                    artista_es_nuevo
-                    or channel_id in canales_solo_ultima
-                )
-
-                canciones.append(
-                    cancion
-                )
-
-                canciones_procesadas.add(
-                    cancion_id
-                )
+                    cancion["_canal_origen"] = channel_id
+                    cancion["_orden_origen"] = len(canciones)
+                    cancion["_fuente_solo_ultima"] = (
+                        artista_es_nuevo
+                        or channel_id in canales_solo_ultima
+                    )
+                    canciones.append(cancion)
+                    canciones_procesadas.add(cancion_id)
 
         # ========================================================
         # EP / ÁLBUMES
