@@ -1695,6 +1695,7 @@ def buscar_preview_deezer(cancion):
         f'{datos["primer_artista"]} {datos["titulo_limpio"]}',
     ]
 
+    hubo_error_temporal = False
     for consulta in consultas:
         try:
             respuesta = requests.get(
@@ -1705,6 +1706,7 @@ def buscar_preview_deezer(cancion):
             respuesta.raise_for_status()
             resultados = respuesta.json().get("data") or []
         except Exception as error:
+            hubo_error_temporal = True
             print(f"Preview: no se pudo consultar Deezer: {error}")
             continue
 
@@ -1721,6 +1723,8 @@ def buscar_preview_deezer(cancion):
             ):
                 return {"url": preview}
 
+    if hubo_error_temporal:
+        return {"temporary_error": True}
     return None
 
 
@@ -1730,6 +1734,7 @@ def buscar_preview_apple(cancion):
     if not datos:
         return None
 
+    hubo_error_temporal = False
     for pais in ("US", "ES"):
         try:
             respuesta = requests.get(
@@ -1746,6 +1751,7 @@ def buscar_preview_apple(cancion):
             respuesta.raise_for_status()
             resultados = respuesta.json().get("results") or []
         except Exception as error:
+            hubo_error_temporal = True
             print(f"Preview: no se pudo consultar Apple Music ({pais}): {error}")
             continue
 
@@ -1762,7 +1768,13 @@ def buscar_preview_apple(cancion):
             ):
                 return {"url": preview}
 
+    if hubo_error_temporal:
+        return {"temporary_error": True}
     return None
+
+
+class PreviewSearchTemporaryError(RuntimeError):
+    """La búsqueda del preview no pudo completarse por fallos temporales."""
 
 
 def buscar_preview(cancion):
@@ -1776,15 +1788,24 @@ def buscar_preview(cancion):
         ("Deezer", buscar_preview_deezer, "mp3", "audio/mpeg"),
     )
 
+    hubo_error_temporal = False
+    errores = []
+
     for nombre, funcion, extension, mime in fuentes:
         try:
             datos = funcion(cancion)
             if not datos:
                 continue
+            if datos.get("temporary_error"):
+                hubo_error_temporal = True
+                errores.append(f"{nombre}: consulta temporalmente fallida")
+                continue
+
             audio = requests.get(datos["url"], timeout=30)
             audio.raise_for_status()
             if not audio.content:
-                continue
+                raise ValueError("el preview descargado está vacío")
+
             print(f"Preview encontrado en {nombre}.")
             return {
                 "bytes": audio.content,
@@ -1793,9 +1814,15 @@ def buscar_preview(cancion):
                 "fuente": nombre,
             }
         except Exception as error:
+            hubo_error_temporal = True
+            errores.append(f"{nombre}: {error}")
             print(f"Preview: fallo con {nombre}: {error}")
 
-    print("Preview: sin coincidencia en Apple Music ni Deezer.")
+    if hubo_error_temporal:
+        detalle = "; ".join(errores) or "falló la consulta a los proveedores"
+        raise PreviewSearchTemporaryError(detalle)
+
+    print("Preview: no existe una coincidencia disponible en Apple Music ni Deezer.")
     return None
 
 
@@ -3098,13 +3125,27 @@ def main():
             preview = None
             if preview_step.get("status") in ("pending", "failed"):
                 if ENVIAR_PREVIEW_AUDIO:
-                    preview = buscar_preview(cancion)
-                    if preview is None:
-                        publication_state.mark_not_available(
+                    try:
+                        preview = buscar_preview(cancion)
+                    except PreviewSearchTemporaryError as error:
+                        # Un fallo de proveedor no demuestra que el preview no exista.
+                        # Se conserva como failed para reintentarlo en el próximo ciclo.
+                        publication_state.mark_failed(
                             song_key,
                             "preview",
-                            "No se encontró un preview disponible en Apple Music ni Deezer.",
+                            f"Error temporal buscando preview: {error}",
                         )
+                        print(
+                            "Preview pendiente de reintento por fallo temporal: "
+                            f"{error}"
+                        )
+                    else:
+                        if preview is None:
+                            publication_state.mark_not_available(
+                                song_key,
+                                "preview",
+                                "No se encontró un preview disponible en Apple Music ni Deezer.",
+                            )
                 else:
                     publication_state.mark_not_available(
                         song_key,
