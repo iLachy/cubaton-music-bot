@@ -102,7 +102,7 @@ python -m py_compile bot.py telegram_message_state.py
 python -m unittest discover -s tests -v
 ```
 
-El workflow `.github/workflows/test-publication-state.yml` ejecuta estas validaciones al actualizar ramas `fix/**`, al abrir o actualizar un pull request hacia `main`, o manualmente.
+El workflow `.github/workflows/test-publication-state.yml` ejecuta estas validaciones al actualizar ramas `fix/**` o `main`, al abrir o actualizar un pull request hacia `main`, o manualmente.
 
 ## Añadir un artista
 
