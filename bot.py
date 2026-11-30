@@ -1100,17 +1100,48 @@ def obtener_lanzamientos_artista(
         # EP / ÁLBUMES
         # ========================================================
 
-        albums = datos.get(
-            "albums",
-            {}
-        )
+        albums = datos.get("albums", {})
+        resultados_resumen = albums.get("results", []) or []
+        albums_browse_id = albums.get("browseId")
+        albums_params = albums.get("params")
 
-        resultados_albums = (
-            albums.get(
-                "results",
-                []
-            )
-        )
+        # get_artist() solo entrega una selección resumida. Consultamos el
+        # catálogo completo para no perder EP/álbumes recientes que no estén
+        # en results. Si falla la consulta, conservamos el resumen disponible.
+        if albums_browse_id and albums_params:
+            try:
+                resultados_catalogo = ytmusic.get_artist_albums(
+                    albums_browse_id,
+                    albums_params,
+                    limit=None,
+                    order="Recency",
+                )
+            except Exception as error:
+                print(
+                    f"ERROR obteniendo catálogo completo de álbumes "
+                    f"para {nombre} ({channel_id}): {error}"
+                )
+                resultados_catalogo = None
+        else:
+            if resultados_resumen and not (albums_browse_id and albums_params):
+                print(
+                    f"AVISO: {nombre} tiene álbumes en get_artist(), pero "
+                    "faltan browseId/params para consultar el catálogo completo."
+                )
+            resultados_catalogo = None
+
+        # El catálogo completo es la fuente principal; añadimos el resumen
+        # como respaldo y deduplicamos por browseId.
+        resultados_albums = []
+        browse_ids_vistos = set()
+        for elemento in (resultados_catalogo or []) + resultados_resumen:
+            if not isinstance(elemento, dict):
+                continue
+            browse_id_elemento = elemento.get("browseId")
+            if not browse_id_elemento or browse_id_elemento in browse_ids_vistos:
+                continue
+            browse_ids_vistos.add(browse_id_elemento)
+            resultados_albums.append(elemento)
 
         for album in resultados_albums:
 
