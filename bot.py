@@ -355,9 +355,14 @@ def obtener_datos_album(
 
     try:
 
-        return ytmusic.get_album(
+        datos = ytmusic.get_album(
             browse_id
         )
+        if not datos:
+            print(
+                f"AVISO: YouTube Music no devolvió datos para el álbum {browse_id}."
+            )
+        return datos
 
     except Exception as error:
 
@@ -1061,8 +1066,16 @@ def obtener_lanzamientos_artista(
                 lanzamientos_singles = None
 
             for single in lanzamientos_singles or []:
+                if not isinstance(single, dict):
+                    print(
+                        f"AVISO: elemento de single inválido en el catálogo de {nombre}."
+                    )
+                    continue
                 browse_id = single.get("browseId")
                 if not browse_id:
+                    print(
+                        f"AVISO: single sin browseId en el catálogo de {nombre}."
+                    )
                     continue
 
                 titulo_single = single.get("title") or "Sin título"
@@ -1077,6 +1090,10 @@ def obtener_lanzamientos_artista(
                     continue
 
                 if not datos_single:
+                    print(
+                        f"AVISO: no se recibieron datos del single "
+                        f"{titulo_single} ({browse_id}) de {nombre}."
+                    )
                     continue
 
                 tipo_single = str(
@@ -1096,11 +1113,19 @@ def obtener_lanzamientos_artista(
                     or single.get("year", "")
                 )
                 tracks_single = datos_single.get("tracks") or []
+                if not tracks_single:
+                    print(
+                        f"AVISO: el single {titulo_single} de {nombre} no devolvió pistas."
+                    )
+                    continue
 
                 for track in tracks_single:
-                    video_id = track.get("videoId")
-                    if not video_id:
+                    if not isinstance(track, dict) or not track.get("videoId"):
+                        print(
+                            f"AVISO: pista sin videoId en el single {titulo_single} de {nombre}."
+                        )
                         continue
+                    video_id = track.get("videoId")
 
                     cancion_id = f"video:{video_id}"
                     if cancion_id in canciones_procesadas:
@@ -1166,9 +1191,17 @@ def obtener_lanzamientos_artista(
         browse_ids_vistos = set()
         for elemento in (resultados_catalogo or []) + resultados_resumen:
             if not isinstance(elemento, dict):
+                print(
+                    f"AVISO: elemento de álbum inválido en el catálogo de {nombre}."
+                )
                 continue
             browse_id_elemento = elemento.get("browseId")
-            if not browse_id_elemento or browse_id_elemento in browse_ids_vistos:
+            if not browse_id_elemento:
+                print(
+                    f"AVISO: álbum sin browseId en el catálogo de {nombre}."
+                )
+                continue
+            if browse_id_elemento in browse_ids_vistos:
                 continue
             browse_ids_vistos.add(browse_id_elemento)
             resultados_albums.append(elemento)
@@ -1299,8 +1332,7 @@ def obtener_lanzamientos_artista(
             if not tracks:
 
                 print(
-                    f"Sin pistas disponibles: "
-                    f"{titulo_album}"
+                    f"AVISO: sin pistas disponibles para el álbum {titulo_album} de {nombre}."
                 )
 
                 continue
@@ -1313,12 +1345,15 @@ def obtener_lanzamientos_artista(
 
             for track in tracks:
 
+                if not isinstance(track, dict) or not track.get("videoId"):
+                    print(
+                        f"AVISO: pista sin videoId en el álbum {titulo_album} de {nombre}."
+                    )
+                    continue
+
                 video_id = track.get(
                     "videoId"
                 )
-
-                if not video_id:
-                    continue
 
                 cancion_id = f"video:{video_id}"
 
