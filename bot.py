@@ -667,11 +667,21 @@ def obtener_lanzamientos_fuente_nueva(
     # ------------------------------------------------------------
     def procesar_lista_completa(clave):
         bloque = datos.get(clave, {})
+        if not isinstance(bloque, dict):
+            print(
+                f"AVISO: sección {clave} de {nombre} tiene una estructura inválida."
+            )
+            return
 
         browse_id = bloque.get("browseId")
         params = bloque.get("params")
 
         if not browse_id or not params:
+            if bloque.get("results"):
+                print(
+                    f"AVISO: {nombre} tiene lanzamientos en {clave}, pero faltan "
+                    "browseId/params para consultar el catálogo completo."
+                )
             return
 
         try:
@@ -689,9 +699,18 @@ def obtener_lanzamientos_fuente_nueva(
             return
 
         for lanzamiento in lanzamientos:
+            if not isinstance(lanzamiento, dict):
+                print(
+                    f"AVISO: lanzamiento inválido en la sección {clave} de {nombre}."
+                )
+                continue
+
             release_browse_id = lanzamiento.get("browseId")
 
             if not release_browse_id:
+                print(
+                    f"AVISO: lanzamiento sin browseId en la sección {clave} de {nombre}."
+                )
                 continue
 
             titulo_lanzamiento = lanzamiento.get(
@@ -735,6 +754,10 @@ def obtener_lanzamientos_fuente_nueva(
                 continue
 
             if not datos_lanzamiento:
+                print(
+                    f"AVISO: no se recibieron datos del lanzamiento "
+                    f"{titulo_lanzamiento} ({release_browse_id}) de {nombre}."
+                )
                 continue
 
             tipo_datos = datos_lanzamiento.get("type")
@@ -757,6 +780,10 @@ def obtener_lanzamientos_fuente_nueva(
 
             tracks = datos_lanzamiento.get("tracks", [])
             if not tracks:
+                print(
+                    f"AVISO: el lanzamiento {titulo_lanzamiento} de {nombre} "
+                    "no devolvió pistas."
+                )
                 continue
 
             print(
@@ -766,9 +793,12 @@ def obtener_lanzamientos_fuente_nueva(
             )
 
             for track in tracks:
-                video_id = track.get("videoId")
-                if not video_id:
+                if not isinstance(track, dict) or not track.get("videoId"):
+                    print(
+                        f"AVISO: pista sin videoId en {titulo_lanzamiento} de {nombre}."
+                    )
                     continue
+                video_id = track.get("videoId")
 
                 cancion_id = f"video:{video_id}"
                 if cancion_id in canciones_procesadas:
