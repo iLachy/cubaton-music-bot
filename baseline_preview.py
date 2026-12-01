@@ -61,7 +61,22 @@ def ejecutar():
     nombres_resueltos = {a["nombre"] for a in artistas}
     for artista_original in ARTISTAS:
         nombre = artista_original["nombre"]
-        if nombre not in nombres_resueltos and not _canales(artista_original):
+        if nombre in nombres_resueltos:
+            continue
+        if artista_original.get("handle"):
+            error = {
+                "artista": nombre,
+                "error": f"No se pudo resolver el handle {artista_original['handle']}.",
+            }
+            errores.append(error)
+            resumen.append({
+                "artista": nombre,
+                "estado": "error_handle_no_resuelto",
+                "canciones": 0,
+                "error": error["error"],
+                "seleccion": None,
+            })
+        elif not _canales(artista_original):
             resumen.append({
                 "artista": nombre,
                 "estado": "sin_canal_youtube",
