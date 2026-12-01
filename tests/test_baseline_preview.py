@@ -62,6 +62,35 @@ class BaselinePreviewTests(unittest.TestCase):
         self.assertEqual(len(issues), 2)
         self.assertTrue(all("browseId/params" in issue for issue in issues))
 
+    def test_songs_fallback_is_flagged_as_incomplete_for_baseline(self):
+        class FakeYTMusic:
+            def get_artist(self, channel_id):
+                return {
+                    "singles": {},
+                    "albums": {},
+                    "songs": {"browseId": "songs-playlist"},
+                }
+
+            def get_playlist(self, browse_id, limit=None):
+                return {
+                    "tracks": [{
+                        "videoId": "video-1",
+                        "title": "Tema de prueba",
+                        "year": "2026",
+                        "artists": [{"name": "Artista prueba"}],
+                    }]
+                }
+
+        output = io.StringIO()
+        with redirect_stdout(output):
+            songs = bot.obtener_lanzamientos_fuente_nueva(
+                FakeYTMusic(), "channel-id", "Artista prueba", set()
+            )
+
+        self.assertEqual(len(songs), 1)
+        issues = _problemas_catalogo(output.getvalue())
+        self.assertTrue(any("fallback Songs" in issue for issue in issues))
+
     def test_clean_catalog_has_no_issues(self):
         self.assertEqual(_problemas_catalogo("Album: release -> 4 canciones"), [])
 
