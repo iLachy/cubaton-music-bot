@@ -1,0 +1,186 @@
+"""Previsualización de la línea base: una canción más reciente por artista.
+
+Este programa es estrictamente de solo lectura. No consulta Telegram ni modifica
+ningún archivo de estado. La selección debe revisarse antes de implementar la
+fase de publicación.
+"""
+from __future__ import annotations
+
+import json
+from collections import Counter
+
+import bot
+from artists import ARTISTAS
+
+
+def _canales(artista):
+    ids = list(artista.get("channel_ids") or [])
+    if not ids and artista.get("channel_id"):
+        ids = [artista["channel_id"]]
+    return list(dict.fromkeys(ids))
+
+
+def _clave_orden(cancion):
+    """Año primero; luego single; dentro del catálogo, orden de recencia."""
+    try:
+        anio = int(str(cancion.get("anio") or "").strip())
+    except (TypeError, ValueError):
+        anio = 0
+    try:
+        orden = int(cancion.get("_orden_origen", 10**9))
+    except (TypeError, ValueError):
+        orden = 10**9
+    return (
+        anio,
+        1 if str(cancion.get("tipo") or "").casefold() == "single" else 0,
+        -orden,
+    )
+
+
+def seleccionar_ultima(canciones):
+    if not canciones:
+        return None
+    return max(canciones, key=_clave_orden)
+
+
+def ejecutar():
+    artistas = bot.resolver_handles_artistas(
+        [dict(artista) for artista in ARTISTAS]
+    )
+    ytmusic = bot.YTMusic()
+
+    seleccionados = []
+    resumen = []
+    errores = []
+
+    print("PREVISUALIZACIÓN DE LÍNEA BASE — SOLO LECTURA")
+    print("No se enviarán mensajes ni se guardará estado.")
+    print(f"Artistas configurados: {len(ARTISTAS)}")
+    print(f"Artistas con configuración YouTube resuelta: {len(artistas)}")
+
+    nombres_resueltos = {a["nombre"] for a in artistas}
+    for artista_original in ARTISTAS:
+        nombre = artista_original["nombre"]
+        if nombre in nombres_resueltos:
+            continue
+        if artista_original.get("handle"):
+            error = {
+                "artista": nombre,
+                "error": f"No se pudo resolver el handle {artista_original['handle']}.",
+            }
+            errores.append(error)
+            resumen.append({
+                "artista": nombre,
+                "estado": "error_handle_no_resuelto",
+                "canciones": 0,
+                "error": error["error"],
+                "seleccion": None,
+            })
+        elif not _canales(artista_original):
+            resumen.append({
+                "artista": nombre,
+                "estado": "sin_canal_youtube",
+                "canciones": 0,
+                "seleccion": None,
+            })
+
+    for indice, artista in enumerate(artistas, start=1):
+        nombre = artista["nombre"]
+        canales = _canales(artista)
+        print(f"[{indice}/{len(artistas)}] {nombre} ({len(canales)} canal(es))")
+        try:
+            canciones = bot.obtener_lanzamientos_artista(ytmusic, artista)
+            if not canciones:
+                raise RuntimeError(
+                    "El catálogo no devolvió pistas; no se puede afirmar "
+                    "que la selección sea la última."
+                )
+
+            # Una misma pista puede aparecer en varios canales del artista.
+            por_id = {}
+            for cancion in canciones:
+                cancion_id = cancion.get("id")
+                if not cancion_id:
+                    continue
+                existente = por_id.get(cancion_id)
+                if existente is None or _clave_orden(cancion) > _clave_orden(existente):
+                    por_id[cancion_id] = cancion
+
+            catalogo = list(por_id.values())
+            ultima = seleccionar_ultima(catalogo)
+            if ultima is None:
+                raise RuntimeError("No hay pistas con identificador válido.")
+
+            seleccion = {
+                "id": ultima.get("id"),
+                "video_id": ultima.get("video_id"),
+                "titulo": ultima.get("titulo"),
+                "artistas": ultima.get("artistas"),
+                "artista_monitorizado": nombre,
+                "tipo": ultima.get("tipo"),
+                "anio": ultima.get("anio") or "",
+                "nombre_publicacion": ultima.get("nombre_publicacion"),
+                "youtube_url": ultima.get("youtube_url"),
+                "album_browse_id": ultima.get("album_browse_id"),
+                "canal_origen": ultima.get("_canal_origen"),
+                "orden_origen": ultima.get("_orden_origen"),
+                "criterio_orden": list(_clave_orden(ultima)),
+                "confianza_anio": bool(bot._anio_numerico(ultima)),
+            }
+            seleccionados.append(seleccion)
+            resumen.append({
+                "artista": nombre,
+                "estado": "ok",
+                "canales": canales,
+                "canciones": len(catalogo),
+                "seleccion": seleccion,
+            })
+            print(
+                f"  {len(catalogo)} pistas | última propuesta: "
+                f"{seleccion['titulo']} ({seleccion['anio'] or 'año desconocido'})"
+            )
+        except Exception as error:
+            errores.append({"artista": nombre, "error": str(error)})
+            resumen.append({
+                "artista": nombre,
+                "estado": "error",
+                "canales": canales,
+                "canciones": 0,
+                "error": str(error),
+                "seleccion": None,
+            })
+            print(f"  ERROR: {type(error).__name__}: {error}")
+
+    informe = {
+        "modo": "solo_lectura",
+        "artistas_configurados": len(ARTISTAS),
+        "artistas_con_youtube": len(artistas),
+        "selecciones": len(seleccionados),
+        "errores": errores,
+        "resumen": resumen,
+        "seleccionados": seleccionados,
+    }
+
+    print("\nRESUMEN POR ARTISTA")
+    for item in resumen:
+        if item["estado"] == "ok":
+            s = item["seleccion"]
+            print(
+                f"- {item['artista']}: {s['titulo']} | {s['tipo']} | "
+                f"{s['anio'] or 'año desconocido'} | {s['youtube_url']}"
+            )
+        else:
+            print(f"- {item['artista']}: {item['estado']}")
+
+    print("\nINFORME_JSON_BEGIN")
+    print(json.dumps(informe, ensure_ascii=False, indent=2))
+    print("INFORME_JSON_END")
+    print("\nNo se contactó Telegram. No se modificó ningún estado.")
+
+    # Fallar cerrado si algún artista con canal no pudo ser auditado.
+    if errores:
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    ejecutar()
