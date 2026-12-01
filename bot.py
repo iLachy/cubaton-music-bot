@@ -696,6 +696,11 @@ def obtener_lanzamientos_fuente_nueva(
                 limit=None,
                 order="Recency",
             )
+            if not lanzamientos and bloque.get("results"):
+                print(
+                    f"AVISO: la consulta completa de {clave} para {nombre} "
+                    "no devolvió lanzamientos pese a existir resultados resumidos."
+                )
         except Exception as error:
             print(
                 f"ERROR obteniendo lista completa de {clave} "
@@ -842,6 +847,10 @@ def obtener_lanzamientos_fuente_nueva(
         songs_browse_id = bloque_canciones.get("browseId")
 
         if songs_browse_id:
+            print(
+                f"AVISO: {nombre} requiere el fallback Songs; esa lista no "
+                "verifica por sí sola el catálogo completo de singles y álbumes."
+            )
             try:
                 playlist = ytmusic.get_playlist(
                     songs_browse_id,
@@ -1065,6 +1074,12 @@ def obtener_lanzamientos_artista(
                 )
                 lanzamientos_singles = None
 
+            if not lanzamientos_singles and singles.get("results"):
+                print(
+                    f"AVISO: la consulta completa de singles para {nombre} "
+                    "no devolvió lanzamientos pese a existir resultados resumidos."
+                )
+
             for single in lanzamientos_singles or []:
                 if not isinstance(single, dict):
                     print(
@@ -1184,6 +1199,12 @@ def obtener_lanzamientos_artista(
                     "faltan browseId/params para consultar el catálogo completo."
                 )
             resultados_catalogo = None
+
+        if not resultados_catalogo and resultados_resumen:
+            print(
+                f"AVISO: la consulta completa de álbumes para {nombre} "
+                "no devolvió lanzamientos; el resumen no garantiza integridad."
+            )
 
         # El catálogo completo es la fuente principal; añadimos el resumen
         # como respaldo y deduplicamos por browseId.
