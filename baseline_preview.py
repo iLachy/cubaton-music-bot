@@ -1,13 +1,14 @@
-"""Previsualización de la línea base: una canción más reciente por artista.
+"""Previsualización de línea base con validación estricta del catálogo.
 
-Este programa es estrictamente de solo lectura. No consulta Telegram ni modifica
-ningún archivo de estado. La selección debe revisarse antes de implementar la
-fase de publicación.
+Solo lectura: no consulta Telegram ni modifica archivos de estado. Una selección
+solo se acepta si la lectura del catálogo no produjo avisos ni errores.
 """
 from __future__ import annotations
 
+import io
 import json
 from collections import Counter
+from contextlib import redirect_stdout
 
 import bot
 from artists import ARTISTAS
@@ -43,6 +44,15 @@ def seleccionar_ultima(canciones):
     return max(canciones, key=_clave_orden)
 
 
+def _problemas_catalogo(salida):
+    """Devuelve avisos/errores emitidos por el lector del catálogo."""
+    return [
+        linea.strip()
+        for linea in salida.splitlines()
+        if "AVISO:" in linea or "ERROR" in linea or "No se pudo obtener" in linea
+    ]
+
+
 def ejecutar():
     artistas = bot.resolver_handles_artistas(
         [dict(artista) for artista in ARTISTAS]
@@ -64,37 +74,70 @@ def ejecutar():
         if nombre in nombres_resueltos:
             continue
         if artista_original.get("handle"):
-            error = {
-                "artista": nombre,
-                "error": f"No se pudo resolver el handle {artista_original['handle']}.",
-            }
-            errores.append(error)
+            error = f"No se pudo resolver el handle {artista_original['handle']}."
+            errores.append({"artista": nombre, "error": error})
             resumen.append({
                 "artista": nombre,
                 "estado": "error_handle_no_resuelto",
                 "canciones": 0,
-                "error": error["error"],
+                "error": error,
                 "seleccion": None,
             })
         elif not _canales(artista_original):
             resumen.append({
                 "artista": nombre,
-                "estado": "sin_canal_youtube",
+                "estado": "pendiente_sin_canal_youtube",
                 "canciones": 0,
                 "seleccion": None,
+                "detalle": "No tiene canal YouTube configurado; requiere resolver fuente.",
             })
 
     for indice, artista in enumerate(artistas, start=1):
         nombre = artista["nombre"]
         canales = _canales(artista)
         print(f"[{indice}/{len(artistas)}] {nombre} ({len(canales)} canal(es))")
+        captura = io.StringIO()
         try:
-            canciones = bot.obtener_lanzamientos_artista(ytmusic, artista)
+            with redirect_stdout(captura):
+                canciones = bot.obtener_lanzamientos_artista(ytmusic, artista)
+            diagnostico = captura.getvalue()
+            for linea in diagnostico.splitlines():
+                print(f"  {linea}")
+
+            problemas = _problemas_catalogo(diagnostico)
+            if problemas:
+                detalle = " | ".join(problemas)
+                errores.append({
+                    "artista": nombre,
+                    "error": "Catálogo incompleto o con errores: " + detalle,
+                })
+                resumen.append({
+                    "artista": nombre,
+                    "estado": "catalogo_incompleto",
+                    "canales": canales,
+                    "canciones": len(canciones or []),
+                    "problemas": problemas,
+                    "seleccion": None,
+                })
+                print("  SELECCIÓN DESCARTADA: lectura del catálogo no íntegra.")
+                continue
+
             if not canciones:
-                raise RuntimeError(
+                error = (
                     "El catálogo no devolvió pistas; no se puede afirmar "
                     "que la selección sea la última."
                 )
+                errores.append({"artista": nombre, "error": error})
+                resumen.append({
+                    "artista": nombre,
+                    "estado": "catalogo_vacio",
+                    "canales": canales,
+                    "canciones": 0,
+                    "error": error,
+                    "seleccion": None,
+                })
+                print(f"  ERROR: {error}")
+                continue
 
             # Una misma pista puede aparecer en varios canales del artista.
             por_id = {}
@@ -177,7 +220,7 @@ def ejecutar():
     print("INFORME_JSON_END")
     print("\nNo se contactó Telegram. No se modificó ningún estado.")
 
-    # Fallar cerrado si algún artista con canal no pudo ser auditado.
+    # Fallar cerrado ante cualquier catálogo no verificable.
     if errores:
         raise SystemExit(1)
 

@@ -355,9 +355,14 @@ def obtener_datos_album(
 
     try:
 
-        return ytmusic.get_album(
+        datos = ytmusic.get_album(
             browse_id
         )
+        if not datos:
+            print(
+                f"AVISO: YouTube Music no devolvió datos para el álbum {browse_id}."
+            )
+        return datos
 
     except Exception as error:
 
@@ -667,11 +672,21 @@ def obtener_lanzamientos_fuente_nueva(
     # ------------------------------------------------------------
     def procesar_lista_completa(clave):
         bloque = datos.get(clave, {})
+        if not isinstance(bloque, dict):
+            print(
+                f"AVISO: sección {clave} de {nombre} tiene una estructura inválida."
+            )
+            return
 
         browse_id = bloque.get("browseId")
         params = bloque.get("params")
 
         if not browse_id or not params:
+            if bloque.get("results"):
+                print(
+                    f"AVISO: {nombre} tiene lanzamientos en {clave}, pero faltan "
+                    "browseId/params para consultar el catálogo completo."
+                )
             return
 
         try:
@@ -681,6 +696,11 @@ def obtener_lanzamientos_fuente_nueva(
                 limit=None,
                 order="Recency",
             )
+            if not lanzamientos and bloque.get("results"):
+                print(
+                    f"AVISO: la consulta completa de {clave} para {nombre} "
+                    "no devolvió lanzamientos pese a existir resultados resumidos."
+                )
         except Exception as error:
             print(
                 f"ERROR obteniendo lista completa de {clave} "
@@ -689,9 +709,18 @@ def obtener_lanzamientos_fuente_nueva(
             return
 
         for lanzamiento in lanzamientos:
+            if not isinstance(lanzamiento, dict):
+                print(
+                    f"AVISO: lanzamiento inválido en la sección {clave} de {nombre}."
+                )
+                continue
+
             release_browse_id = lanzamiento.get("browseId")
 
             if not release_browse_id:
+                print(
+                    f"AVISO: lanzamiento sin browseId en la sección {clave} de {nombre}."
+                )
                 continue
 
             titulo_lanzamiento = lanzamiento.get(
@@ -735,6 +764,10 @@ def obtener_lanzamientos_fuente_nueva(
                 continue
 
             if not datos_lanzamiento:
+                print(
+                    f"AVISO: no se recibieron datos del lanzamiento "
+                    f"{titulo_lanzamiento} ({release_browse_id}) de {nombre}."
+                )
                 continue
 
             tipo_datos = datos_lanzamiento.get("type")
@@ -757,6 +790,10 @@ def obtener_lanzamientos_fuente_nueva(
 
             tracks = datos_lanzamiento.get("tracks", [])
             if not tracks:
+                print(
+                    f"AVISO: el lanzamiento {titulo_lanzamiento} de {nombre} "
+                    "no devolvió pistas."
+                )
                 continue
 
             print(
@@ -766,9 +803,12 @@ def obtener_lanzamientos_fuente_nueva(
             )
 
             for track in tracks:
-                video_id = track.get("videoId")
-                if not video_id:
+                if not isinstance(track, dict) or not track.get("videoId"):
+                    print(
+                        f"AVISO: pista sin videoId en {titulo_lanzamiento} de {nombre}."
+                    )
                     continue
+                video_id = track.get("videoId")
 
                 cancion_id = f"video:{video_id}"
                 if cancion_id in canciones_procesadas:
@@ -807,6 +847,10 @@ def obtener_lanzamientos_fuente_nueva(
         songs_browse_id = bloque_canciones.get("browseId")
 
         if songs_browse_id:
+            print(
+                f"AVISO: {nombre} requiere el fallback Songs; esa lista no "
+                "verifica por sí sola el catálogo completo de singles y álbumes."
+            )
             try:
                 playlist = ytmusic.get_playlist(
                     songs_browse_id,
@@ -1030,9 +1074,23 @@ def obtener_lanzamientos_artista(
                 )
                 lanzamientos_singles = None
 
+            if not lanzamientos_singles and singles.get("results"):
+                print(
+                    f"AVISO: la consulta completa de singles para {nombre} "
+                    "no devolvió lanzamientos pese a existir resultados resumidos."
+                )
+
             for single in lanzamientos_singles or []:
+                if not isinstance(single, dict):
+                    print(
+                        f"AVISO: elemento de single inválido en el catálogo de {nombre}."
+                    )
+                    continue
                 browse_id = single.get("browseId")
                 if not browse_id:
+                    print(
+                        f"AVISO: single sin browseId en el catálogo de {nombre}."
+                    )
                     continue
 
                 titulo_single = single.get("title") or "Sin título"
@@ -1047,6 +1105,10 @@ def obtener_lanzamientos_artista(
                     continue
 
                 if not datos_single:
+                    print(
+                        f"AVISO: no se recibieron datos del single "
+                        f"{titulo_single} ({browse_id}) de {nombre}."
+                    )
                     continue
 
                 tipo_single = str(
@@ -1066,11 +1128,19 @@ def obtener_lanzamientos_artista(
                     or single.get("year", "")
                 )
                 tracks_single = datos_single.get("tracks") or []
+                if not tracks_single:
+                    print(
+                        f"AVISO: el single {titulo_single} de {nombre} no devolvió pistas."
+                    )
+                    continue
 
                 for track in tracks_single:
-                    video_id = track.get("videoId")
-                    if not video_id:
+                    if not isinstance(track, dict) or not track.get("videoId"):
+                        print(
+                            f"AVISO: pista sin videoId en el single {titulo_single} de {nombre}."
+                        )
                         continue
+                    video_id = track.get("videoId")
 
                     cancion_id = f"video:{video_id}"
                     if cancion_id in canciones_procesadas:
@@ -1130,15 +1200,29 @@ def obtener_lanzamientos_artista(
                 )
             resultados_catalogo = None
 
+        if not resultados_catalogo and resultados_resumen:
+            print(
+                f"AVISO: la consulta completa de álbumes para {nombre} "
+                "no devolvió lanzamientos; el resumen no garantiza integridad."
+            )
+
         # El catálogo completo es la fuente principal; añadimos el resumen
         # como respaldo y deduplicamos por browseId.
         resultados_albums = []
         browse_ids_vistos = set()
         for elemento in (resultados_catalogo or []) + resultados_resumen:
             if not isinstance(elemento, dict):
+                print(
+                    f"AVISO: elemento de álbum inválido en el catálogo de {nombre}."
+                )
                 continue
             browse_id_elemento = elemento.get("browseId")
-            if not browse_id_elemento or browse_id_elemento in browse_ids_vistos:
+            if not browse_id_elemento:
+                print(
+                    f"AVISO: álbum sin browseId en el catálogo de {nombre}."
+                )
+                continue
+            if browse_id_elemento in browse_ids_vistos:
                 continue
             browse_ids_vistos.add(browse_id_elemento)
             resultados_albums.append(elemento)
@@ -1269,8 +1353,7 @@ def obtener_lanzamientos_artista(
             if not tracks:
 
                 print(
-                    f"Sin pistas disponibles: "
-                    f"{titulo_album}"
+                    f"AVISO: sin pistas disponibles para el álbum {titulo_album} de {nombre}."
                 )
 
                 continue
@@ -1283,12 +1366,15 @@ def obtener_lanzamientos_artista(
 
             for track in tracks:
 
+                if not isinstance(track, dict) or not track.get("videoId"):
+                    print(
+                        f"AVISO: pista sin videoId en el álbum {titulo_album} de {nombre}."
+                    )
+                    continue
+
                 video_id = track.get(
                     "videoId"
                 )
-
-                if not video_id:
-                    continue
 
                 cancion_id = f"video:{video_id}"
 
