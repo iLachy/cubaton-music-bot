@@ -1,6 +1,6 @@
 import unittest
 
-from baseline_preview import _clave_orden, seleccionar_ultima
+from baseline_preview import _clave_orden, _problemas_catalogo, seleccionar_ultima
 
 
 class BaselinePreviewTests(unittest.TestCase):
@@ -31,6 +31,17 @@ class BaselinePreviewTests(unittest.TestCase):
             {"id": "known", "anio": "2025", "tipo": "Album", "_orden_origen": 9},
         ]
         self.assertEqual(seleccionar_ultima(songs)["id"], "known")
+
+    def test_catalog_warnings_invalidate_audit(self):
+        output = "Album: release -> 4 canciones\nAVISO: faltan browseId/params"
+        self.assertEqual(len(_problemas_catalogo(output)), 1)
+
+    def test_catalog_errors_invalidate_audit(self):
+        output = 'ERROR obteniendo el single: "Unable to find musicShelfRenderer"'
+        self.assertEqual(len(_problemas_catalogo(output)), 1)
+
+    def test_clean_catalog_has_no_issues(self):
+        self.assertEqual(_problemas_catalogo("Album: release -> 4 canciones"), [])
 
 
 if __name__ == "__main__":
