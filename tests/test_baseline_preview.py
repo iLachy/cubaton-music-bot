@@ -1,5 +1,8 @@
+import io
 import unittest
+from contextlib import redirect_stdout
 
+import bot
 from baseline_preview import _clave_orden, _problemas_catalogo, seleccionar_ultima
 
 
@@ -39,6 +42,25 @@ class BaselinePreviewTests(unittest.TestCase):
     def test_catalog_errors_invalidate_audit(self):
         output = 'ERROR obteniendo el single: "Unable to find musicShelfRenderer"'
         self.assertEqual(len(_problemas_catalogo(output)), 1)
+
+    def test_new_source_warns_when_release_sections_cannot_be_fully_listed(self):
+        class FakeYTMusic:
+            def get_artist(self, channel_id):
+                return {
+                    "singles": {"results": [{"title": "Single reciente"}]},
+                    "albums": {"results": [{"title": "Álbum reciente"}]},
+                }
+
+        output = io.StringIO()
+        with redirect_stdout(output):
+            songs = bot.obtener_lanzamientos_fuente_nueva(
+                FakeYTMusic(), "channel-id", "Artista prueba", set()
+            )
+
+        self.assertEqual(songs, [])
+        issues = _problemas_catalogo(output.getvalue())
+        self.assertEqual(len(issues), 2)
+        self.assertTrue(all("browseId/params" in issue for issue in issues))
 
     def test_clean_catalog_has_no_issues(self):
         self.assertEqual(_problemas_catalogo("Album: release -> 4 canciones"), [])
