@@ -9,6 +9,7 @@ import io
 import json
 from collections import Counter
 from contextlib import redirect_stdout
+import re
 
 import bot
 from artists import ARTISTAS
@@ -45,11 +46,12 @@ def seleccionar_ultima(canciones):
 
 
 def _problemas_catalogo(salida):
-    """Devuelve avisos/errores emitidos por el lector del catálogo."""
+    """Detecta diagnósticos al inicio de línea, no palabras dentro de títulos."""
+    patron = re.compile(r"^(?:AVISO:|ERROR\\b|No se pudo obtener\\b)")
     return [
         linea.strip()
         for linea in salida.splitlines()
-        if "AVISO:" in linea or "ERROR" in linea or "No se pudo obtener" in linea
+        if patron.search(linea.strip())
     ]
 
 
@@ -68,10 +70,11 @@ def ejecutar():
     print(f"Artistas configurados: {len(ARTISTAS)}")
     print(f"Artistas con configuración YouTube resuelta: {len(artistas)}")
 
-    nombres_resueltos = {a["nombre"] for a in artistas}
+    artistas_con_canal = [artista for artista in artistas if _canales(artista)]
+    nombres_con_canal = {a["nombre"] for a in artistas_con_canal}
     for artista_original in ARTISTAS:
         nombre = artista_original["nombre"]
-        if nombre in nombres_resueltos:
+        if _canales(artista_original) or nombre in nombres_con_canal:
             continue
         if artista_original.get("handle"):
             error = f"No se pudo resolver el handle {artista_original['handle']}."
@@ -83,7 +86,7 @@ def ejecutar():
                 "error": error,
                 "seleccion": None,
             })
-        elif not _canales(artista_original):
+        else:
             resumen.append({
                 "artista": nombre,
                 "estado": "pendiente_sin_canal_youtube",
@@ -92,7 +95,7 @@ def ejecutar():
                 "detalle": "No tiene canal YouTube configurado; requiere resolver fuente.",
             })
 
-    for indice, artista in enumerate(artistas, start=1):
+    for indice, artista in enumerate(artistas_con_canal, start=1):
         nombre = artista["nombre"]
         canales = _canales(artista)
         print(f"[{indice}/{len(artistas)}] {nombre} ({len(canales)} canal(es))")
