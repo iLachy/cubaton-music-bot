@@ -43,6 +43,14 @@ class BaselinePreviewTests(unittest.TestCase):
         output = 'ERROR obteniendo el single: "Unable to find musicShelfRenderer"'
         self.assertEqual(len(_problemas_catalogo(output)), 1)
 
+    def test_error_word_inside_release_title_is_not_a_catalog_error(self):
+        output = "Album: LA NOCHE ES OSCURA Y LLENA DE TERRORES -> 7 canciones"
+        self.assertEqual(_problemas_catalogo(output), [])
+
+    def test_catalog_diagnostics_may_be_indented(self):
+        output = "  AVISO: catálogo incompleto\\n  ERROR obteniendo single"
+        self.assertEqual(len(_problemas_catalogo(output)), 2)
+
     def test_new_source_warns_when_release_sections_cannot_be_fully_listed(self):
         class FakeYTMusic:
             def get_artist(self, channel_id):
@@ -93,6 +101,24 @@ class BaselinePreviewTests(unittest.TestCase):
 
     def test_clean_catalog_has_no_issues(self):
         self.assertEqual(_problemas_catalogo("Album: release -> 4 canciones"), [])
+
+    def test_artist_without_youtube_channel_is_pending_not_empty(self):
+        original = list(bot.ARTISTAS)
+        try:
+            bot.ARTISTAS[:] = [{"nombre": "Artista Deezer", "deezer_id": "123"}]
+            bot.resolver_handles_artistas = lambda artists: artists
+            bot.YTMusic = lambda: object()
+            output = io.StringIO()
+            with redirect_stdout(output):
+                try:
+                    import baseline_preview
+                    baseline_preview.ejecutar()
+                except SystemExit as error:
+                    self.assertEqual(error.code, 0)
+            self.assertIn('"estado": "pendiente_sin_canal_youtube"', output.getvalue())
+            self.assertNotIn('"estado": "catalogo_vacio"', output.getvalue())
+        finally:
+            bot.ARTISTAS[:] = original
 
 
 if __name__ == "__main__":
