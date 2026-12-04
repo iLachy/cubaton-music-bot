@@ -104,6 +104,8 @@ class BaselinePreviewTests(unittest.TestCase):
 
     def test_artist_without_youtube_channel_is_pending_not_empty(self):
         original = list(bot.ARTISTAS)
+        resolver_original = bot.resolver_handles_artistas
+        ytmusic_original = bot.YTMusic
         try:
             bot.ARTISTAS[:] = [{"nombre": "Artista Deezer", "deezer_id": "123"}]
             bot.resolver_handles_artistas = lambda artists: artists
@@ -119,6 +121,8 @@ class BaselinePreviewTests(unittest.TestCase):
             self.assertNotIn('"estado": "catalogo_vacio"', output.getvalue())
         finally:
             bot.ARTISTAS[:] = original
+            bot.resolver_handles_artistas = resolver_original
+            bot.YTMusic = ytmusic_original
 
 
 if __name__ == "__main__":
