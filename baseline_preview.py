@@ -68,7 +68,7 @@ def ejecutar():
     print("PREVISUALIZACIÓN DE LÍNEA BASE — SOLO LECTURA")
     print("No se enviarán mensajes ni se guardará estado.")
     print(f"Artistas configurados: {len(ARTISTAS)}")
-    print(f"Artistas con configuración YouTube resuelta: {len(artistas)}")
+    print(f"Artistas con configuración YouTube resuelta: {len(artistas_con_canal)}")
 
     artistas_con_canal = [artista for artista in artistas if _canales(artista)]
     nombres_con_canal = {a["nombre"] for a in artistas_con_canal}
@@ -200,7 +200,7 @@ def ejecutar():
     informe = {
         "modo": "solo_lectura",
         "artistas_configurados": len(ARTISTAS),
-        "artistas_con_youtube": len(artistas),
+        "artistas_con_youtube": len(artistas_con_canal),
         "selecciones": len(seleccionados),
         "errores": errores,
         "resumen": resumen,
