@@ -47,7 +47,7 @@ def seleccionar_ultima(canciones):
 
 def _problemas_catalogo(salida):
     """Detecta diagnósticos al inicio de línea, no palabras dentro de títulos."""
-    patron = re.compile(r"^(?:AVISO:|ERROR\\b|No se pudo obtener\\b)")
+    patron = re.compile(r"^(?:AVISO:|ERROR\b|No se pudo obtener\b)")
     return [
         linea.strip()
         for linea in salida.splitlines()
@@ -68,9 +68,9 @@ def ejecutar():
     print("PREVISUALIZACIÓN DE LÍNEA BASE — SOLO LECTURA")
     print("No se enviarán mensajes ni se guardará estado.")
     print(f"Artistas configurados: {len(ARTISTAS)}")
+    artistas_con_canal = [artista for artista in artistas if _canales(artista)]
     print(f"Artistas con configuración YouTube resuelta: {len(artistas_con_canal)}")
 
-    artistas_con_canal = [artista for artista in artistas if _canales(artista)]
     nombres_con_canal = {a["nombre"] for a in artistas_con_canal}
     for artista_original in ARTISTAS:
         nombre = artista_original["nombre"]
@@ -98,7 +98,7 @@ def ejecutar():
     for indice, artista in enumerate(artistas_con_canal, start=1):
         nombre = artista["nombre"]
         canales = _canales(artista)
-        print(f"[{indice}/{len(artistas)}] {nombre} ({len(canales)} canal(es))")
+        print(f"[{indice}/{len(artistas_con_canal)}] {nombre} ({len(canales)} canal(es))")
         captura = io.StringIO()
         try:
             with redirect_stdout(captura):
