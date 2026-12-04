@@ -48,7 +48,7 @@ class BaselinePreviewTests(unittest.TestCase):
         self.assertEqual(_problemas_catalogo(output), [])
 
     def test_catalog_diagnostics_may_be_indented(self):
-        output = "  AVISO: catálogo incompleto\\n  ERROR obteniendo single"
+        output = "  AVISO: catálogo incompleto\n  ERROR obteniendo single"
         self.assertEqual(len(_problemas_catalogo(output)), 2)
 
     def test_new_source_warns_when_release_sections_cannot_be_fully_listed(self):
