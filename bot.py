@@ -30,6 +30,7 @@ from config import (
 from artists import ARTISTAS
 from logging_setup import get_logger
 from telegram_message_state import TelegramMessageState, PublicationStateError
+from release_link_resolver import resolver_enlace_ytmusic
 
 log = get_logger("bot")
 
@@ -3126,6 +3127,21 @@ def main():
             detectadas_en_esta_ejecucion.add(
                 clave_base
             )
+
+            # Para canciones detectadas por Deezer, intenta resolver un enlace
+            # fiable de YouTube Music. El resolver conserva Deezer si hay
+            # ambigüedad, error o datos inválidos. Se ejecuta solo después
+            # de deduplicar y aceptar la canción, evitando búsquedas inútiles.
+            if cancion.get("fuente") == "deezer":
+                cancion = resolver_enlace_ytmusic(cancion)
+                estado_resolucion = cancion.get("resolucion_ytmusic")
+                if estado_resolucion == "coincidencia":
+                    print("  Enlace de publicación resuelto a YouTube Music.")
+                else:
+                    print(
+                        "  Se conserva el enlace Deezer "
+                        f"(resolución YTM: {estado_resolucion or 'sin dato'})."
+                    )
 
             nuevas_canciones.append(
                 cancion
