@@ -1,0 +1,58 @@
+name: Read-only Deezer + YouTube Music integration
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_resolver_candidates:
+        description: "Máximo de canciones Deezer a probar con el resolver (una por artista)"
+        required: false
+        default: "40"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cubaton-source-integration-preview
+  cancel-in-progress: false
+
+jobs:
+  integration-preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Validate code and tests
+        run: |
+          python -m py_compile bot.py release_link_resolver.py youtube_music_search.py source_integration_preview.py
+          python -m unittest discover -s tests -v
+
+      - name: Compare Deezer and YouTube Music catalogs (read-only)
+        env:
+          MAX_RESOLVER_CANDIDATES: ${{ inputs.max_resolver_candidates }}
+        run: |
+          python source_integration_preview.py \
+            --max-resolver-candidates "$MAX_RESOLVER_CANDIDATES" \
+            --output source-integration-report.json | tee "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload integration report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: source-integration-report
+          path: source-integration-report.json
+          if-no-files-found: warn
+          retention-days: 14
