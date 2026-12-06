@@ -84,6 +84,63 @@ def comparar_catalogos(
     return {"coincidencias": coincidencias, "solo_deezer": solo_deezer}
 
 
+def resumir_catalogo_global(canciones: list[dict[str, Any]]) -> dict[str, Any]:
+    """
+    Cuenta IDs únicos globalmente sin perder las asociaciones por artista.
+
+    Una misma pista Deezer puede aparecer bajo varios artistas monitorizados.
+    Esas asociaciones no deben confundirse con canciones distintas.
+    """
+    por_id: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    sin_id = 0
+
+    for cancion in canciones:
+        identificador = str(cancion.get("id") or "").strip()
+        if not identificador:
+            sin_id += 1
+            continue
+        por_id[identificador].append(cancion)
+
+    repetidos = []
+    compartidos = 0
+    for identificador, grupo in por_id.items():
+        if len(grupo) < 2:
+            continue
+
+        artistas = sorted({
+            str(c.get("artista_monitorizado") or "").strip()
+            for c in grupo
+            if str(c.get("artista_monitorizado") or "").strip()
+        })
+        titulos = sorted({
+            str(c.get("titulo") or "").strip()
+            for c in grupo
+            if str(c.get("titulo") or "").strip()
+        })
+        if len(artistas) > 1:
+            compartidos += 1
+
+        repetidos.append({
+            "id": identificador,
+            "apariciones": len(grupo),
+            "artistas_monitorizados": artistas,
+            "titulo": titulos[0] if len(titulos) == 1 else None,
+            "titulos_distintos": titulos if len(titulos) > 1 else [],
+        })
+
+    repetidos.sort(key=lambda item: item["id"])
+    return {
+        "asociaciones_por_artista": len(canciones),
+        "pistas_unicas_por_id": len(por_id),
+        "asociaciones_duplicadas_por_id": sum(len(grupo) - 1 for grupo in por_id.values() if len(grupo) > 1),
+        "pistas_sin_id": sin_id,
+        "ids_repetidos": len(repetidos),
+        "ids_compartidos_entre_artistas": compartidos,
+        "ejemplos_ids_repetidos": repetidos[:100],
+        "ids_repetidos_adicionales": max(0, len(repetidos) - 100),
+    }
+
+
 def seleccionar_muestra_resolver(
     canciones: list[dict[str, Any]],
     limite: int,
@@ -240,6 +297,8 @@ def ejecutar(limite_resolver: int = 40) -> dict[str, Any]:
     canciones_ytm = [c for grupo in ytm_por_artista.values() for c in grupo]
     canciones_deezer = [c for grupo in deezer_por_artista.values() for c in grupo]
     comparacion = comparar_catalogos(canciones_ytm, canciones_deezer)
+    resumen_global_ytm = resumir_catalogo_global(canciones_ytm)
+    resumen_global_deezer = resumir_catalogo_global(canciones_deezer)
     muestra = seleccionar_muestra_resolver(
         comparacion["solo_deezer"],
         max(0, limite_resolver),
@@ -276,6 +335,7 @@ def ejecutar(limite_resolver: int = 40) -> dict[str, Any]:
         "reglas": {
             "fuentes": ["YouTube Music", "Deezer"],
             "comparacion": "artista monitorizado + título normalizado sin feat",
+            "conteos": "los totales originales son asociaciones por artista; catalogos_globales separa IDs únicos y asociaciones repetidas",
             "resolver": "canciones Deezer sin coincidencia en catálogo YTM; máximo una por artista",
             "historial": "set temporal en memoria; nunca se lee ni guarda state/releases.json",
             "telegram": "no se llama a Telegram ni a funciones de publicación",
@@ -283,12 +343,21 @@ def ejecutar(limite_resolver: int = 40) -> dict[str, Any]:
         "resumen": {
             "ytmusic_canciones_anio_actual": total_ytm,
             "deezer_canciones_anio_actual": total_deezer,
+            "ytmusic_pistas_unicas_por_id": resumen_global_ytm["pistas_unicas_por_id"],
+            "ytmusic_asociaciones_duplicadas_por_id": resumen_global_ytm["asociaciones_duplicadas_por_id"],
+            "deezer_pistas_unicas_por_id": resumen_global_deezer["pistas_unicas_por_id"],
+            "deezer_asociaciones_duplicadas_por_id": resumen_global_deezer["asociaciones_duplicadas_por_id"],
+            "deezer_ids_compartidos_entre_artistas": resumen_global_deezer["ids_compartidos_entre_artistas"],
             "coincidencias_entre_fuentes": len(comparacion["coincidencias"]),
             "canciones_solo_deezer": len(comparacion["solo_deezer"]),
             "muestra_resolver_intentada": len(pruebas_resolver),
             "resoluciones": dict(Counter(x["resolucion"] for x in pruebas_resolver)),
             "estados_ytmusic": dict(Counter(x["estado"] for x in estado_ytm.values())),
             "estados_deezer": dict(Counter(x["estado"] for x in estado_deezer.values())),
+        },
+        "catalogos_globales": {
+            "ytmusic": resumen_global_ytm,
+            "deezer": resumen_global_deezer,
         },
         "artistas": {
             nombre: {"ytmusic": estado_ytm.get(nombre), "deezer": estado_deezer.get(nombre)}

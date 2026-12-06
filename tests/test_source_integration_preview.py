@@ -1,6 +1,12 @@
 import unittest
 
-from source_integration_preview import comparar_catalogos, seleccionar_muestra_resolver
+from bot import crear_cancion_desde_track
+
+from source_integration_preview import (
+    comparar_catalogos,
+    resumir_catalogo_global,
+    seleccionar_muestra_resolver,
+)
 
 
 class SourceIntegrationPreviewTests(unittest.TestCase):
@@ -39,6 +45,67 @@ class SourceIntegrationPreviewTests(unittest.TestCase):
         resultado = comparar_catalogos(ytm, deezer)
         self.assertEqual(resultado["coincidencias"], [])
         self.assertEqual(len(resultado["solo_deezer"]), 1)
+
+    def test_global_summary_counts_shared_deezer_track_once(self):
+        songs = [
+            {"id": "deezer:123", "titulo": "Tema", "artista_monitorizado": "Artista Uno"},
+            {"id": "deezer:123", "titulo": "Tema", "artista_monitorizado": "Artista Dos"},
+        ]
+        summary = resumir_catalogo_global(songs)
+        self.assertEqual(summary["asociaciones_por_artista"], 2)
+        self.assertEqual(summary["pistas_unicas_por_id"], 1)
+        self.assertEqual(summary["asociaciones_duplicadas_por_id"], 1)
+        self.assertEqual(summary["ids_compartidos_entre_artistas"], 1)
+        self.assertEqual(
+            summary["ejemplos_ids_repetidos"][0]["artistas_monitorizados"],
+            ["Artista Dos", "Artista Uno"],
+        )
+
+    def test_global_summary_does_not_merge_different_track_ids_by_title(self):
+        songs = [
+            {"id": "deezer:123", "titulo": "Tema", "artista_monitorizado": "Artista Uno"},
+            {"id": "deezer:456", "titulo": "Tema", "artista_monitorizado": "Artista Dos"},
+        ]
+        summary = resumir_catalogo_global(songs)
+        self.assertEqual(summary["pistas_unicas_por_id"], 2)
+        self.assertEqual(summary["asociaciones_duplicadas_por_id"], 0)
+        self.assertEqual(summary["ids_compartidos_entre_artistas"], 0)
+
+    def test_global_summary_separates_repeated_association_from_shared_artist_id(self):
+        songs = [
+            {"id": "deezer:123", "titulo": "Tema", "artista_monitorizado": "Artista Uno"},
+            {"id": "deezer:123", "titulo": "Tema", "artista_monitorizado": "Artista Uno"},
+        ]
+        summary = resumir_catalogo_global(songs)
+        self.assertEqual(summary["asociaciones_duplicadas_por_id"], 1)
+        self.assertEqual(summary["ids_compartidos_entre_artistas"], 0)
+
+    def test_global_summary_reports_missing_ids_without_merging_them(self):
+        songs = [
+            {"titulo": "Tema A", "artista_monitorizado": "Artista Uno"},
+            {"titulo": "Tema A", "artista_monitorizado": "Artista Dos"},
+        ]
+        summary = resumir_catalogo_global(songs)
+        self.assertEqual(summary["pistas_unicas_por_id"], 0)
+        self.assertEqual(summary["pistas_sin_id"], 2)
+        self.assertEqual(summary["asociaciones_duplicadas_por_id"], 0)
+
+    def test_missing_video_id_is_reported_as_incomplete_track(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+
+        output = StringIO()
+        with redirect_stdout(output):
+            song = crear_cancion_desde_track(
+                {"title": "Tema sin ID"},
+                "Artista Uno",
+                "Single",
+                "2026",
+            )
+        self.assertIsNone(song)
+        self.assertIn("AVISO:", output.getvalue())
+        self.assertIn("Tema sin ID", output.getvalue())
+        self.assertIn("sin videoId", output.getvalue())
 
     def test_resolver_sample_uses_at_most_one_track_per_artist(self):
         songs = [
