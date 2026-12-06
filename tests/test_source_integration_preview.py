@@ -1,5 +1,7 @@
 import unittest
 
+from bot import crear_cancion_desde_track
+
 from source_integration_preview import (
     comparar_catalogos,
     resumir_catalogo_global,
@@ -87,6 +89,23 @@ class SourceIntegrationPreviewTests(unittest.TestCase):
         self.assertEqual(summary["pistas_unicas_por_id"], 0)
         self.assertEqual(summary["pistas_sin_id"], 2)
         self.assertEqual(summary["asociaciones_duplicadas_por_id"], 0)
+
+    def test_missing_video_id_is_reported_as_incomplete_track(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+
+        output = StringIO()
+        with redirect_stdout(output):
+            song = crear_cancion_desde_track(
+                {"title": "Tema sin ID"},
+                "Artista Uno",
+                "Single",
+                "2026",
+            )
+        self.assertIsNone(song)
+        self.assertIn("AVISO:", output.getvalue())
+        self.assertIn("Tema sin ID", output.getvalue())
+        self.assertIn("sin videoId", output.getvalue())
 
     def test_resolver_sample_uses_at_most_one_track_per_artist(self):
         songs = [
