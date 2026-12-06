@@ -94,9 +94,5 @@ class ReleaseLinkResolverTests(unittest.TestCase):
         self.assertEqual(resultado["resolucion_ytmusic"], "datos_insuficientes")
 
 
-if __await__ in globals():
-    pass
-
-
 if __name__ == "__main__":
     unittest.main()
