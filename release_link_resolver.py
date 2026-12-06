@@ -9,9 +9,14 @@ from __future__ import annotations
 
 from copy import deepcopy
 from typing import Any, Callable
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from youtube_music_search import search_youtube_music
+
+
+# La diferencia mínima evita elegir arbitrariamente entre dos grabaciones
+# distintas con puntuaciones prácticamente iguales.
+MARGEN_MINIMO_COINCIDENCIA = 0.08
 
 
 def _artistas_busqueda(valor: Any) -> list[str]:
@@ -20,16 +25,53 @@ def _artistas_busqueda(valor: Any) -> list[str]:
     return [parte.strip() for parte in str(valor or "").split(",") if parte.strip()]
 
 
-def _url_ytm_valida(url: Any) -> bool:
-    if not isinstance(url, str) or not url.strip():
+def _url_ytm_valida(url: Any, video_id: Any) -> bool:
+    if not isinstance(url, str) or not url.strip() or not video_id:
         return False
     parsed = urlparse(url.strip())
-    return (
+    if not (
         parsed.scheme == "https"
         and parsed.hostname in {"music.youtube.com", "youtube.com", "www.youtube.com"}
         and parsed.path == "/watch"
-        and bool(parsed.query)
-    )
+    ):
+        return False
+    # Exigir un único parámetro v y que identifique el mismo vídeo.
+    return parse_qs(parsed.query, keep_blank_values=True).get("v") == [str(video_id)]
+
+
+def _coincidencia_no_ambigua(datos: dict[str, Any], video_id: Any) -> bool:
+    """Valida que el mejor candidato sea único con margen suficiente."""
+    resultados = datos.get("resultados")
+    if not isinstance(resultados, list):
+        return False
+
+    candidatos: dict[str, float] = {}
+    for candidato in resultados:
+        if not isinstance(candidato, dict):
+            continue
+        candidato_id = candidato.get("video_id")
+        if not candidato_id or candidato.get("version_compatible") is not True:
+            continue
+        if candidato.get("disponible") is not True:
+            continue
+        try:
+            puntuacion = float(candidato.get("score"))
+        except (TypeError, ValueError):
+            continue
+        if not 0.0 <= puntuacion <= 1.0:
+            continue
+        candidatos[str(candidato_id)] = max(
+            puntuacion, candidatos.get(str(candidato_id), float("-inf"))
+        )
+
+    ordenados = sorted(candidatos.items(), key=lambda item: item[1], reverse=True)
+    if not ordenados or ordenados[0][0] != str(video_id):
+        return False
+    if len(ordenados) == 1:
+        return True
+
+    margen = ordenados[0][1] - ordenados[1][1]
+    return margen >= MARGEN_MINIMO_COINCIDENCIA
 
 
 def resolver_enlace_ytmusic(
@@ -84,8 +126,12 @@ def resolver_enlace_ytmusic(
 
     url_ytm = datos.get("youtube_music_url")
     video_id = datos.get("video_id")
-    if not video_id or not _url_ytm_valida(url_ytm):
+    if not _url_ytm_valida(url_ytm, video_id):
         resultado["resolucion_ytmusic"] = "resultado_invalido"
+        return resultado
+
+    if not _coincidencia_no_ambigua(datos, video_id):
+        resultado["resolucion_ytmusic"] = "coincidencia_ambigua_o_no_verificable"
         return resultado
 
     # YTM gana prioridad para el botón, pero se conserva Deezer como respaldo.
