@@ -132,7 +132,7 @@ def resumir_catalogo_global(canciones: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "asociaciones_por_artista": len(canciones),
         "pistas_unicas_por_id": len(por_id),
-        "asociaciones_duplicadas_por_id": len(canciones) - len(por_id),
+        "asociaciones_duplicadas_por_id": sum(len(grupo) - 1 for grupo in por_id.values() if len(grupo) > 1),
         "pistas_sin_id": sin_id,
         "ids_repetidos": len(repetidos),
         "ids_compartidos_entre_artistas": compartidos,
