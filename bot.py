@@ -3133,7 +3133,18 @@ def main():
             # ambigüedad, error o datos inválidos. Se ejecuta solo después
             # de deduplicar y aceptar la canción, evitando búsquedas inútiles.
             if cancion.get("fuente") == "deezer":
-                cancion = resolver_enlace_ytmusic(cancion)
+                try:
+                    cancion = resolver_enlace_ytmusic(cancion)
+                except Exception as error:
+                    # Una falla del buscador de enlaces nunca debe bloquear
+                    # la publicación ni reemplazar el enlace Deezer.
+                    log.warning(
+                        "No se pudo resolver enlace YTM para %s; "
+                        "se conserva Deezer: %s",
+                        cancion.get("titulo"),
+                        error,
+                    )
+
                 estado_resolucion = cancion.get("resolucion_ytmusic")
                 if estado_resolucion == "coincidencia":
                     print("  Enlace de publicación resuelto a YouTube Music.")
