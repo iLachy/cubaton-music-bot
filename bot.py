@@ -416,6 +416,11 @@ def crear_cancion_desde_track(
     )
 
     if not video_id:
+        titulo_sin_id = track.get("title") or "sin título"
+        print(
+            f"AVISO: pista '{titulo_sin_id}' de {artista_principal} "
+            "sin videoId; se omite porque no tiene enlace reproducible."
+        )
         return None
 
     titulo = track.get(
