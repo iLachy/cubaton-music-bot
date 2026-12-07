@@ -2620,9 +2620,21 @@ def _deezer_get(ruta, params=None):
                 params=params,
                 timeout=20,
             )
-            datos = respuesta.json()
         except Exception as error:
-            print(f"  Deezer: error consultando {ruta}: {error}")
+            print(f"  Deezer: error HTTP consultando {ruta}: {type(error).__name__}: {error}")
+            return None
+
+        try:
+            datos = respuesta.json()
+        except (ValueError, requests.exceptions.JSONDecodeError) as error:
+            estado_http = getattr(respuesta, "status_code", "desconocido")
+            tipo_contenido = respuesta.headers.get("Content-Type", "desconocido")
+            cuerpo = " ".join((getattr(respuesta, "text", "") or "").split())[:200]
+            print(
+                f"  Deezer: respuesta no JSON en {ruta} "
+                f"(HTTP {estado_http}, Content-Type: {tipo_contenido}); "
+                f"cuerpo={cuerpo!r}; error={type(error).__name__}: {error}"
+            )
             return None
 
         if isinstance(datos, dict) and datos.get("error"):
@@ -2630,7 +2642,11 @@ def _deezer_get(ruta, params=None):
             if codigo == 4 and intento == 0:
                 time.sleep(3)
                 continue
-            print(f"  Deezer: {ruta} devolvió error: {datos['error']}")
+            estado_http = getattr(respuesta, "status_code", "desconocido")
+            print(
+                f"  Deezer: {ruta} devolvió error "
+                f"(HTTP {estado_http}): {datos['error']}"
+            )
             return None
 
         return datos
