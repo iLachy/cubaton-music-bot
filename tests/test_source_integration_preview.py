@@ -58,6 +58,28 @@ class SourceIntegrationPreviewTests(unittest.TestCase):
         self.assertEqual(resultado["coincidencias"][0]["ytmusic"]["id"], "video:yt-1")
         self.assertEqual(resultado["solo_deezer"], [])
 
+    def test_identifies_ytmusic_only_tracks(self):
+        ytm = [
+            {"id": "video:yt-1", "titulo": "Tema A", "artista_monitorizado": "Artista Uno"},
+            {"id": "video:yt-2", "titulo": "Tema B", "artista_monitorizado": "Artista Uno"},
+        ]
+        deezer = [
+            {"id": "deezer:dz-1", "titulo": "Tema A", "artista_monitorizado": "Artista Uno"},
+        ]
+        resultado = comparar_catalogos(ytm, deezer)
+        self.assertEqual([c["titulo"] for c in resultado["solo_ytmusic"]], ["Tema B"])
+        self.assertEqual(resultado["solo_deezer"], [])
+
+    def test_ytmusic_only_comparison_uses_normalized_title_and_artist(self):
+        ytm = [
+            {"id": "video:yt-1", "titulo": "Tema Nuevo (feat. Invitado)", "artista_monitorizado": "Artista Uno"},
+        ]
+        deezer = [
+            {"id": "deezer:dz-1", "titulo": "Tema Nuevo", "artista_monitorizado": "Artista Uno"},
+        ]
+        resultado = comparar_catalogos(ytm, deezer)
+        self.assertEqual(resultado["solo_ytmusic"], [])
+
     def test_keeps_different_titles_as_deezer_only(self):
         ytm = [{
             "id": "video:yt-1",
