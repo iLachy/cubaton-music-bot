@@ -3,6 +3,11 @@ name: Read-only Deezer + YouTube Music integration
 on:
   workflow_dispatch:
     inputs:
+      artist:
+        description: "Artista individual del catálogo"
+        required: false
+        default: "Bebeshito"
+        type: string
       max_resolver_candidates:
         description: "Máximo de canciones Deezer a probar con el resolver (una por artista)"
         required: false
@@ -43,8 +48,10 @@ jobs:
       - name: Compare Deezer and YouTube Music catalogs (read-only)
         env:
           MAX_RESOLVER_CANDIDATES: ${{ inputs.max_resolver_candidates }}
+          ARTIST: ${{ inputs.artist }}
         run: |
           python source_integration_preview.py \
+            --artist "$ARTIST" --year 2026 \\
             --max-resolver-candidates "$MAX_RESOLVER_CANDIDATES" \
             --output source-integration-report.json | tee "$GITHUB_STEP_SUMMARY"
 
