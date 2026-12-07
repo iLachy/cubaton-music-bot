@@ -1,5 +1,7 @@
 import unittest
+from unittest.mock import Mock, patch
 
+import bot
 from bot import crear_cancion_desde_track
 
 from source_integration_preview import (
@@ -134,6 +136,43 @@ class SourceIntegrationPreviewTests(unittest.TestCase):
         self.assertEqual(len(seleccionar_muestra_resolver(songs, 2)), 2)
         self.assertEqual(seleccionar_muestra_resolver(songs, 0), [])
 
+
+    @patch("bot.time.sleep")
+    @patch("bot.requests.get")
+    def test_deezer_non_json_response_logs_http_diagnostics(self, mock_get, _sleep):
+        response = Mock()
+        response.status_code = 502
+        response.headers = {"Content-Type": "text/html"}
+        response.text = "<html>upstream unavailable</html>"
+        response.json.side_effect = ValueError("Expecting value")
+        mock_get.return_value = response
+
+        from contextlib import redirect_stdout
+        from io import StringIO
+        output = StringIO()
+        with redirect_stdout(output):
+            result = bot._deezer_get("/artist/95702072/albums")
+
+        self.assertIsNone(result)
+        diagnostic = output.getvalue()
+        self.assertIn("HTTP 502", diagnostic)
+        self.assertIn("Content-Type: text/html", diagnostic)
+        self.assertIn("upstream unavailable", diagnostic)
+        mock_get.assert_called_once()
+
+    @patch("bot.time.sleep")
+    @patch("bot.requests.get")
+    def test_deezer_valid_json_response_keeps_existing_behavior(self, mock_get, _sleep):
+        response = Mock()
+        response.status_code = 200
+        response.headers = {"Content-Type": "application/json"}
+        response.json.return_value = {"data": [{"id": 123}]}
+        mock_get.return_value = response
+
+        self.assertEqual(
+            bot._deezer_get("/artist/95702072/albums"),
+            {"data": [{"id": 123}]},
+        )
 
 if __name__ == "__main__":
     unittest.main()
