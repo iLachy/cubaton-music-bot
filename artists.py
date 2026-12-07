@@ -58,7 +58,7 @@ ARTISTAS = [
         "channel_id": "UCvN1mRFfAfWYTiIkM70qUWA",
     },
     {
-        "nombre": "Yirow Y El Tingo",
+        "nombre": "El Yirow Y El Tingo",
         "deezer_id": "246706542",
         "channel_id": "UCEq3_5h1Xi_vLbytP7OzuNA",
     },
