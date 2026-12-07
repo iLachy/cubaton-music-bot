@@ -162,39 +162,9 @@ ARTISTAS = [
         "channel_id": "UCYVuThmAmbXxk1o9Un5Cc_w",
     },
     {
-        "nombre": "El Chacal",
-        "deezer_id": "357494",
-        "channel_id": "UCJt4IsSmUjqTaamhCJoKK_g",
-    },
-    {
-        "nombre": "El Micha",
-        "deezer_id": "279482",
-        "channel_id": "UCHhrMSqe_C1E_JBEz3mRlew",
-    },
-    {
         "nombre": "Yomil",
         "deezer_id": "5051695",
         "channel_id": "UCPfXwOpwRIbVsqqTsgt4i5g",
-    },
-    {
-        "nombre": "Jacob Forever",
-        "deezer_id": "1533735",
-        "channel_id": "UCJ1-Pwsroy-gzMqlfKDF4Hg",
-    },
-    {
-        "nombre": "Gente de Zona",
-        "deezer_id": "279489",
-        "channel_id": "UCl2KQVc_GFH081i7b9CJQug",
-    },
-    {
-        "nombre": "La Diosa",
-        "deezer_id": "4266566",
-        "channel_id": "UChbVOQHgq01JoHY4axuWV0A",
-    },
-    {
-        "nombre": "Seidy La Niña",
-        "deezer_id": "59734012",
-        "channel_id": "UCFqYfgj_7h3ZUkBnyYS-TFg",
     },
     {
         "nombre": "Yandito",
@@ -236,9 +206,23 @@ ARTISTAS = [
         "nombre": "Dj Honda",
         "handle": "@hondadj2026",
     },
-    # Artista solo con Deezer (sin canal de YouTube Music configurado).
     {
         "nombre": "Ozunaje",
         "deezer_id": "298508751",
+        "channel_id": "UCqMbvn3y-kOWPD9A6Z-d-BA",
+    },
+    {
+        "nombre": "Melodiako",
+        "deezer_id": "13881981",
+        "channel_id": "UCRINXoLsuM6Y_Zhe5zPAjPQ",
+        "channel_ids": [
+            "UCRINXoLsuM6Y_Zhe5zPAjPQ",
+            "UCe0W4GTwbRsPNo9j_lxI6HQ",
+        ],
+    },
+    {
+        "nombre": "Naii Naii",
+        "deezer_id": "230260995",
+        "handle": "@naiinaii99",
     },
 ]
