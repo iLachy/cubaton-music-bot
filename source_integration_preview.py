@@ -164,7 +164,7 @@ def seleccionar_muestra_resolver(
 def _normalizar_nombre_artista(nombre: str) -> str:
     """Normaliza diferencias tipográficas comunes sin cambiar el nombre mostrado."""
     normalizado = nombre.casefold().replace("&", " y ")
-    normalizado = re.sub(r"[^\\w\\s]", " ", normalizado, flags=re.UNICODE)
+    normalizado = re.sub(r"[^\w\s]", " ", normalizado, flags=re.UNICODE)
     return " ".join(normalizado.split())
 
 
