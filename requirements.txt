@@ -1,5 +1,5 @@
 requests==2.34.2
-ytmusicapi==1.12.3
+ytmusicapi @ git+https://github.com/sigma67/ytmusicapi.git@86fcd17ee3ff0d19bc807558d4e1a637df395143
 Pillow==13.0.0
 certifi==2026.11.20
 charset-normalizer==3.5.3
