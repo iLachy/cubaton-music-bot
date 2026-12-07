@@ -4,12 +4,21 @@ from bot import crear_cancion_desde_track
 
 from source_integration_preview import (
     comparar_catalogos,
+    seleccionar_artistas,
     resumir_catalogo_global,
     seleccionar_muestra_resolver,
 )
 
 
 class SourceIntegrationPreviewTests(unittest.TestCase):
+    def test_selects_one_artist_case_insensitively(self):
+        artists = [{"nombre": "Bebeshito"}, {"nombre": "Dany Ome"}]
+        self.assertEqual(seleccionar_artistas(artists, "bebeshito"), [{"nombre": "Bebeshito"}])
+
+    def test_unknown_artist_fails_closed(self):
+        with self.assertRaisesRegex(ValueError, "Artista no configurado"):
+            seleccionar_artistas([{"nombre": "Bebeshito"}], "Inventado")
+
     def test_matches_same_song_across_sources_with_different_ids(self):
         ytm = [{
             "id": "video:yt-1",
