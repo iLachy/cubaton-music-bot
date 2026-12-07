@@ -21,6 +21,22 @@ class SourceIntegrationPreviewTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Artista no configurado"):
             seleccionar_artistas([{"nombre": "Bebeshito"}], "Inventado")
 
+    def test_artist_selection_accepts_ampersand_or_y(self):
+        artists = [{"nombre": "Charly & Johayron"}, {"nombre": "Dany Ome"}]
+        self.assertEqual(
+            seleccionar_artistas(artists, "Charly y Johayron"),
+            [{"nombre": "Charly & Johayron"}],
+        )
+        self.assertEqual(
+            seleccionar_artistas(artists, "CHARLY & JOHAYRON"),
+            [{"nombre": "Charly & Johayron"}],
+        )
+
+    def test_artist_selection_rejects_ambiguous_normalized_names(self):
+        artists = [{"nombre": "A & B"}, {"nombre": "A y B"}]
+        with self.assertRaisesRegex(ValueError, "Nombre de artista ambiguo"):
+            seleccionar_artistas(artists, "A y B")
+
     def test_matches_same_song_across_sources_with_different_ids(self):
         ytm = [{
             "id": "video:yt-1",

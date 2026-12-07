@@ -161,12 +161,25 @@ def seleccionar_muestra_resolver(
     return muestra
 
 
+def _normalizar_nombre_artista(nombre: str) -> str:
+    """Normaliza diferencias tipográficas comunes sin cambiar el nombre mostrado."""
+    normalizado = nombre.casefold().replace("&", " y ")
+    normalizado = re.sub(r"[^\w\s]", " ", normalizado, flags=re.UNICODE)
+    return " ".join(normalizado.split())
+
+
 def seleccionar_artistas(artistas: list[dict[str, Any]], nombre: str | None = None) -> list[dict[str, Any]]:
-    """Selecciona el catálogo completo o un único artista por nombre."""
+    """Selecciona el catálogo completo o un único artista por nombre normalizado."""
     if not nombre:
         return [dict(a) for a in artistas]
-    buscado = nombre.strip().casefold()
-    seleccionados = [dict(a) for a in artistas if str(a.get("nombre", "")).strip().casefold() == buscado]
+    buscado = _normalizar_nombre_artista(nombre)
+    seleccionados = [
+        dict(a) for a in artistas
+        if _normalizar_nombre_artista(str(a.get("nombre", ""))) == buscado
+    ]
+    if len(seleccionados) > 1:
+        disponibles = ", ".join(str(a.get("nombre")) for a in seleccionados)
+        raise ValueError(f"Nombre de artista ambiguo: {nombre}. Coincidencias: {disponibles}")
     if not seleccionados:
         disponibles = ", ".join(str(a.get("nombre")) for a in artistas)
         raise ValueError(f"Artista no configurado: {nombre}. Disponibles: {disponibles}")

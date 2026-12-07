@@ -50,6 +50,7 @@ jobs:
           MAX_RESOLVER_CANDIDATES: ${{ inputs.max_resolver_candidates }}
           ARTIST: ${{ inputs.artist }}
         run: |
+          set -o pipefail
           python source_integration_preview.py \
             --artist "$ARTIST" --year 2026 \
             --max-resolver-candidates "$MAX_RESOLVER_CANDIDATES" \
