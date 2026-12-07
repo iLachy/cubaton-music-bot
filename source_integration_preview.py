@@ -69,8 +69,13 @@ def comparar_catalogos(
     for cancion in canciones_ytm:
         por_clave_ytm[bot.clave_base_cancion(cancion)].append(cancion)
 
+    claves_deezer = {bot.clave_base_cancion(c) for c in canciones_deezer}
     coincidencias = []
     solo_deezer = []
+    solo_ytmusic = [
+        cancion for cancion in canciones_ytm
+        if bot.clave_base_cancion(cancion) not in claves_deezer
+    ]
     for cancion in canciones_deezer:
         candidatos = por_clave_ytm.get(bot.clave_base_cancion(cancion), [])
         if candidatos:
@@ -81,7 +86,11 @@ def comparar_catalogos(
             })
         else:
             solo_deezer.append(cancion)
-    return {"coincidencias": coincidencias, "solo_deezer": solo_deezer}
+    return {
+        "coincidencias": coincidencias,
+        "solo_deezer": solo_deezer,
+        "solo_ytmusic": solo_ytmusic,
+    }
 
 
 def resumir_catalogo_global(canciones: list[dict[str, Any]]) -> dict[str, Any]:
@@ -386,6 +395,7 @@ def ejecutar(limite_resolver: int = 40, artista_nombre: str | None = None, anio:
             "deezer_ids_compartidos_entre_artistas": resumen_global_deezer["ids_compartidos_entre_artistas"],
             "coincidencias_entre_fuentes": len(comparacion["coincidencias"]),
             "canciones_solo_deezer": len(comparacion["solo_deezer"]),
+            "canciones_solo_ytmusic": len(comparacion["solo_ytmusic"]),
             "muestra_resolver_intentada": len(pruebas_resolver),
             "resoluciones": dict(Counter(x["resolucion"] for x in pruebas_resolver)),
             "estados_ytmusic": dict(Counter(x["estado"] for x in estado_ytm.values())),
@@ -399,8 +409,18 @@ def ejecutar(limite_resolver: int = 40, artista_nombre: str | None = None, anio:
             nombre: {"ytmusic": estado_ytm.get(nombre), "deezer": estado_deezer.get(nombre)}
             for nombre in [a["nombre"] for a in originales]
         },
+        "catalogos": {
+            "ytmusic": [_resumen_cancion(c) for c in canciones_ytm],
+            "deezer": [_resumen_cancion(c) for c in canciones_deezer],
+        },
         "coincidencias": comparacion["coincidencias"][:200],
         "coincidencias_adicionales": max(0, len(comparacion["coincidencias"]) - 200),
+        "canciones_solo_ytmusic": [
+            _resumen_cancion(c) for c in comparacion["solo_ytmusic"][:200]
+        ],
+        "canciones_solo_ytmusic_adicionales": max(
+            0, len(comparacion["solo_ytmusic"]) - 200
+        ),
         "resoluciones_ytmusic": pruebas_resolver,
         "canciones_solo_deezer_no_probadas": max(
             0, len(comparacion["solo_deezer"]) - len(muestra)
@@ -454,6 +474,7 @@ def main() -> None:
         ("muestra_resolver_intentada", "Resolver probado"),
     ):
         print(f"{etiqueta}: {informe['resumen'][clave]}")
+    print(f"Solo YouTube Music: {informe['resumen']['canciones_solo_ytmusic']}")
     print(f"Resoluciones: {json.dumps(informe['resumen']['resoluciones'], ensure_ascii=False)}")
     print("\nINFORME_JSON_BEGIN")
     print(contenido)
