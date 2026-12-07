@@ -145,16 +145,26 @@ def seleccionar_muestra_resolver(
     canciones: list[dict[str, Any]],
     limite: int,
 ) -> list[dict[str, Any]]:
-    """Toma como máximo una canción por artista, respetando el orden Deezer."""
+    """Selecciona hasta el límite de canciones únicas, respetando el orden Deezer."""
     if limite <= 0:
         return []
     muestra = []
-    artistas_vistos = set()
+    ids_vistos = set()
+    claves_sin_id_vistas = set()
     for cancion in canciones:
-        artista = str(cancion.get("artista_monitorizado") or "").casefold()
-        if not artista or artista in artistas_vistos:
-            continue
-        artistas_vistos.add(artista)
+        identificador = str(cancion.get("id") or "").strip()
+        if identificador:
+            if identificador in ids_vistos:
+                continue
+            ids_vistos.add(identificador)
+        else:
+            clave = (
+                str(cancion.get("artista_monitorizado") or "").casefold(),
+                bot.clave_base_cancion(cancion),
+            )
+            if clave in claves_sin_id_vistas:
+                continue
+            claves_sin_id_vistas.add(clave)
         muestra.append(cancion)
         if len(muestra) >= limite:
             break
@@ -362,7 +372,7 @@ def ejecutar(limite_resolver: int = 40, artista_nombre: str | None = None, anio:
             "fuentes": ["YouTube Music", "Deezer"],
             "comparacion": "artista monitorizado + título normalizado sin feat",
             "conteos": "los totales originales son asociaciones por artista; catalogos_globales separa IDs únicos y asociaciones repetidas",
-            "resolver": "canciones Deezer sin coincidencia en catálogo YTM; máximo una por artista",
+            "resolver": "canciones Deezer sin coincidencia en catálogo YTM; máximo el límite configurado, sin repetir IDs",
             "historial": "set temporal en memoria; nunca se lee ni guarda state/releases.json",
             "telegram": "no se llama a Telegram ni a funciones de publicación",
         },
@@ -419,7 +429,7 @@ def main() -> None:
         "--max-resolver-candidates",
         type=int,
         default=40,
-        help="Máximo de canciones Deezer a probar (una por artista).",
+        help="Máximo de canciones Deezer únicas a probar.",
     )
     parser.add_argument(
         "--output",
