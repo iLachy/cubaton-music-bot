@@ -134,22 +134,24 @@ class SourceIntegrationPreviewTests(unittest.TestCase):
         self.assertIn("Tema sin ID", output.getvalue())
         self.assertIn("sin videoId", output.getvalue())
 
-    def test_resolver_sample_uses_at_most_one_track_per_artist(self):
+    def test_resolver_sample_includes_multiple_tracks_from_same_artist(self):
         songs = [
-            {"artista_monitorizado": "Artista Uno", "titulo": "A"},
-            {"artista_monitorizado": "Artista Uno", "titulo": "B"},
-            {"artista_monitorizado": "Artista Dos", "titulo": "C"},
+            {"id": "deezer:1", "artista_monitorizado": "Artista Uno", "titulo": "A"},
+            {"id": "deezer:2", "artista_monitorizado": "Artista Uno", "titulo": "B"},
+            {"id": "deezer:3", "artista_monitorizado": "Artista Dos", "titulo": "C"},
         ]
         muestra = seleccionar_muestra_resolver(songs, 10)
-        self.assertEqual([s["titulo"] for s in muestra], ["A", "C"])
+        self.assertEqual([s["titulo"] for s in muestra], ["A", "B", "C"])
 
-    def test_resolver_sample_respects_limit_and_zero(self):
+    def test_resolver_sample_deduplicates_ids_and_respects_limit(self):
         songs = [
-            {"artista_monitorizado": "Artista Uno", "titulo": "A"},
-            {"artista_monitorizado": "Artista Dos", "titulo": "B"},
-            {"artista_monitorizado": "Artista Tres", "titulo": "C"},
+            {"id": "deezer:1", "artista_monitorizado": "Artista Uno", "titulo": "A"},
+            {"id": "deezer:1", "artista_monitorizado": "Artista Dos", "titulo": "A"},
+            {"id": "deezer:2", "artista_monitorizado": "Artista Uno", "titulo": "B"},
+            {"id": "deezer:3", "artista_monitorizado": "Artista Tres", "titulo": "C"},
         ]
-        self.assertEqual(len(seleccionar_muestra_resolver(songs, 2)), 2)
+        muestra = seleccionar_muestra_resolver(songs, 2)
+        self.assertEqual([s["titulo"] for s in muestra], ["A", "B"])
         self.assertEqual(seleccionar_muestra_resolver(songs, 0), [])
 
 
