@@ -192,5 +192,92 @@ class ArtistReleaseDiscoveryTests(unittest.TestCase):
         )
         self.assertEqual(canciones[0]["tipo"], "Album")
 
+
+    def test_uses_visible_album_results_when_no_pagination_handle_exists(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+
+        ytmusic = Mock()
+        ytmusic.get_artist.return_value = {
+            "singles": {"results": []},
+            "albums": {
+                "results": [
+                    {
+                        "title": "Álbum visible",
+                        "browseId": "MPREb_VISIBLE",
+                        "type": "Album",
+                        "year": "2026",
+                    }
+                ]
+            },
+        }
+        ytmusic.get_album.return_value = {
+            "title": "Álbum visible",
+            "type": "Album",
+            "year": "2026",
+            "tracks": [
+                {
+                    "videoId": "VIDEO_VISIBLE",
+                    "title": "Tema visible",
+                    "artists": [{"name": "Artista de prueba"}],
+                }
+            ],
+        }
+
+        output = StringIO()
+        with redirect_stdout(output):
+            canciones = bot.obtener_lanzamientos_artista(
+                ytmusic,
+                {"nombre": "Artista de prueba", "channel_id": "UC_ARTIST"},
+            )
+
+        ytmusic.get_artist_albums.assert_not_called()
+        ytmusic.get_album.assert_called_once_with("MPREb_VISIBLE")
+        self.assertEqual([c["id"] for c in canciones], ["video:VIDEO_VISIBLE"])
+        self.assertNotIn("AVISO:", output.getvalue())
+
+    def test_incomplete_album_pagination_handle_keeps_warning_and_visible_results(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+
+        ytmusic = Mock()
+        ytmusic.get_artist.return_value = {
+            "singles": {"results": []},
+            "albums": {
+                "browseId": "UC_ARTIST",
+                "results": [
+                    {
+                        "title": "Álbum visible",
+                        "browseId": "MPREb_VISIBLE",
+                        "type": "Album",
+                        "year": "2026",
+                    }
+                ],
+            },
+        }
+        ytmusic.get_album.return_value = {
+            "title": "Álbum visible",
+            "type": "Album",
+            "year": "2026",
+            "tracks": [
+                {
+                    "videoId": "VIDEO_VISIBLE",
+                    "title": "Tema visible",
+                    "artists": [{"name": "Artista de prueba"}],
+                }
+            ],
+        }
+
+        output = StringIO()
+        with redirect_stdout(output):
+            canciones = bot.obtener_lanzamientos_artista(
+                ytmusic,
+                {"nombre": "Artista de prueba", "channel_id": "UC_ARTIST"},
+            )
+
+        self.assertEqual([c["id"] for c in canciones], ["video:VIDEO_VISIBLE"])
+        self.assertIn("AVISO:", output.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

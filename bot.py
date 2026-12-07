@@ -1199,17 +1199,25 @@ def obtener_lanzamientos_artista(
                 )
                 resultados_catalogo = None
         else:
-            if resultados_resumen and not (albums_browse_id and albums_params):
-                print(
-                    f"AVISO: {nombre} tiene álbumes en get_artist(), pero "
-                    "faltan browseId/params para consultar el catálogo completo."
-                )
             resultados_catalogo = None
+            # YouTube Music omite ambos campos cuando la sección no ofrece
+            # un botón "Más". En ese caso, results es la lista disponible.
+            # Si solo falta uno de los campos, la referencia sí es anómala.
+            if resultados_resumen and bool(albums_browse_id) != bool(albums_params):
+                print(
+                    f"AVISO: {nombre} tiene una referencia incompleta para "
+                    "paginar álbumes (browseId/params). Se usará el resumen visible."
+                )
 
-        if not resultados_catalogo and resultados_resumen:
+        if (
+            not resultados_catalogo
+            and resultados_resumen
+            and albums_browse_id
+            and albums_params
+        ):
             print(
                 f"AVISO: la consulta completa de álbumes para {nombre} "
-                "no devolvió lanzamientos; el resumen no garantiza integridad."
+                "no devolvió lanzamientos; se usará el resumen visible."
             )
 
         # El catálogo completo es la fuente principal; añadimos el resumen
