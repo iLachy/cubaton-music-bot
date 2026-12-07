@@ -51,7 +51,7 @@ jobs:
           ARTIST: ${{ inputs.artist }}
         run: |
           python source_integration_preview.py \
-            --artist "$ARTIST" --year 2026 \\
+            --artist "$ARTIST" --year 2026 \
             --max-resolver-candidates "$MAX_RESOLVER_CANDIDATES" \
             --output source-integration-report.json | tee "$GITHUB_STEP_SUMMARY"
 
