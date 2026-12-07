@@ -161,9 +161,20 @@ def seleccionar_muestra_resolver(
     return muestra
 
 
-def ejecutar(limite_resolver: int = 40) -> dict[str, Any]:
-    anio_actual = datetime.now(timezone.utc).year
-    originales = [dict(a) for a in ARTISTAS]
+def seleccionar_artistas(artistas: list[dict[str, Any]], nombre: str | None = None) -> list[dict[str, Any]]:
+    """Selecciona el catálogo completo o un único artista por nombre."""
+    if not nombre:
+        return [dict(a) for a in artistas]
+    buscado = nombre.strip().casefold()
+    seleccionados = [dict(a) for a in artistas if str(a.get("nombre", "")).strip().casefold() == buscado]
+    if not seleccionados:
+        disponibles = ", ".join(str(a.get("nombre")) for a in artistas)
+        raise ValueError(f"Artista no configurado: {nombre}. Disponibles: {disponibles}")
+    return seleccionados
+
+def ejecutar(limite_resolver: int = 40, artista_nombre: str | None = None, anio: int = 2026) -> dict[str, Any]:
+    anio_actual = anio
+    originales = seleccionar_artistas(ARTISTAS, artista_nombre)
     with redirect_stdout(io.StringIO()):
         resueltos = bot.resolver_handles_artistas([dict(a) for a in originales])
     por_nombre = {a["nombre"]: a for a in resueltos}
@@ -332,6 +343,8 @@ def ejecutar(limite_resolver: int = 40) -> dict[str, Any]:
         "fecha_utc": datetime.now(timezone.utc).isoformat(),
         "anio_comparado": anio_actual,
         "artistas_configurados": len(originales),
+        "artista_solicitado": artista_nombre,
+        "artistas_auditados": [a["nombre"] for a in originales],
         "reglas": {
             "fuentes": ["YouTube Music", "Deezer"],
             "comparacion": "artista monitorizado + título normalizado sin feat",
@@ -382,6 +395,14 @@ def ejecutar(limite_resolver: int = 40) -> dict[str, Any]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
+        "--artist",
+        help="Nombre de un artista del catálogo; si se omite, audita todos.",
+    )
+    parser.add_argument(
+        "--year", type=int, default=2026, choices=(2026,),
+        help="Año auditado (solo 2026).",
+    )
+    parser.add_argument(
         "--max-resolver-candidates",
         type=int,
         default=40,
@@ -393,7 +414,7 @@ def main() -> None:
         help="Ruta opcional para guardar el JSON del informe fuera de state/.",
     )
     args = parser.parse_args()
-    informe = ejecutar(args.max_resolver_candidates)
+    informe = ejecutar(args.max_resolver_candidates, args.artist, args.year)
     contenido = json.dumps(informe, ensure_ascii=False, indent=2)
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -401,6 +422,7 @@ def main() -> None:
 
     print("AUDITORÍA CONJUNTA DE FUENTES — SOLO LECTURA")
     print(f"Año comparado: {informe['anio_comparado']}")
+    print(f"Artistas auditados: {informe['artistas_auditados']}")
     for clave, etiqueta in (
         ("ytmusic_canciones_anio_actual", "YouTube Music"),
         ("deezer_canciones_anio_actual", "Deezer"),
