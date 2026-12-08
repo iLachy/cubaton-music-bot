@@ -11,7 +11,7 @@ from telegram_batch_preflight import (
 
 COLUMNS = [
     "orden_publicacion", "fecha_lanzamiento", "creditos_deezer", "titulo",
-    "deezer_track_id", "youtube_music", "deezer", "portada_url",
+    "deezer_track_id", "deezer_album_id", "orden_pista", "youtube_music", "deezer", "portada_url",
     "preview_fuente", "preview_url", "preview_track_id_candidato",
     "preview_seleccion", "preview_validacion",
 ]
@@ -26,6 +26,8 @@ def sample_rows():
             "creditos_deezer": f"Artista {i}",
             "titulo": f"Canción {i}",
             "deezer_track_id": str(10000 + i),
+            "deezer_album_id": str(30000 + ((i - 1) // 4)),
+            "orden_pista": str(1 + ((i - 1) % 4)),
             "youtube_music": f"https://music.youtube.com/watch?v=video{i}",
             "deezer": f"https://www.deezer.com/track/{10000 + i}",
             "portada_url": f"https://example.com/cover{i}.jpg",
