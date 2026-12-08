@@ -46,9 +46,9 @@ jobs:
           MANIFEST_PATH: ${{ inputs.manifest_path }}
         run: |
           set -euo pipefail
-          case "$MANIFEST_PATH" in
-            ""|/*|*".."*) echo "::error::Ruta de manifiesto no permitida."; exit 1 ;;
-          esac
+          if [[ ! "$MANIFEST_PATH" =~ ^publication/[A-Za-z0-9_-]+[.]csv$ ]]; then
+            echo "::error::La ruta debe ser un CSV dentro de publication/."; exit 1
+          fi
           test -f "$GITHUB_WORKSPACE/$MANIFEST_PATH"
           echo "path=$GITHUB_WORKSPACE/$MANIFEST_PATH" >> "$GITHUB_OUTPUT"
 
