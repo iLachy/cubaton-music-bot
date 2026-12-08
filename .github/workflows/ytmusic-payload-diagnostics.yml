@@ -1,0 +1,41 @@
+name: Read-only YouTube Music artist payload diagnostics
+
+on:
+  workflow_dispatch:
+    inputs:
+      artist:
+        description: "Configured artist to inspect"
+        required: true
+        default: "Melodiako"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cubaton-ytmusic-payload-diagnostics
+  cancel-in-progress: false
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Inspect raw artist section structure (read-only)
+        env:
+          ARTIST: ${{ inputs.artist }}
+        run: python diagnose_ytmusic_artist_payload.py --artist "$ARTIST"
