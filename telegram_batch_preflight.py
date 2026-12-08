@@ -22,7 +22,7 @@ import requests
 EXPECTED_TRACKS = 51
 REQUIRED_COLUMNS = {
     "orden_publicacion", "fecha_lanzamiento", "creditos_deezer", "titulo",
-    "deezer_track_id", "youtube_music", "deezer", "portada_url",
+    "deezer_track_id", "deezer_album_id", "orden_pista", "youtube_music", "deezer", "portada_url",
     "preview_fuente", "preview_url", "preview_track_id_candidato",
     "preview_seleccion", "preview_validacion",
 }
@@ -86,12 +86,27 @@ def validate_manifest(rows: list[dict]) -> None:
             raise PreflightError(f"Fila {n}: fuente de preview vacía.")
         if not (row.get("preview_seleccion") or "").strip():
             raise PreflightError(f"Fila {n}: selección de preview sin documentar.")
+        if not (row.get("preview_track_id_candidato") or "").strip():
+            raise PreflightError(f"Fila {n}: falta el ID del candidato de preview.")
     if orders != list(range(1, EXPECTED_TRACKS + 1)):
         raise PreflightError("El orden debe ser consecutivo del 1 al 51.")
     if len(set(track_ids)) != EXPECTED_TRACKS:
         raise PreflightError("Hay Deezer track IDs duplicados.")
     if dates != sorted(dates):
         raise PreflightError("Las canciones no están ordenadas cronológicamente.")
+    album_positions = {}
+    for n, row in enumerate(rows, 2):
+        album_id = (row.get("deezer_album_id") or "").strip()
+        track_order = (row.get("orden_pista") or "").strip()
+        if album_id and track_order:
+            try:
+                position = int(track_order)
+            except ValueError:
+                raise PreflightError(f"Fila {n}: orden_pista inválido.")
+            album_positions.setdefault(album_id, []).append(position)
+    for album_id, positions in album_positions.items():
+        if positions != sorted(positions):
+            raise PreflightError(f"El orden de pistas del álbum {album_id} no se conserva.")
 
 
 def validate_previews(rows: list[dict], timeout: int = 30, session=None) -> list[dict]:
