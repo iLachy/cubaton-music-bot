@@ -6,6 +6,7 @@ from deezer_latest_release_audit import (
     DeezerAuditError,
     DeezerClient,
     configured_roster,
+    audit_artist,
     deduplicate_tracks,
     normalize_name,
 )
@@ -57,6 +58,53 @@ class DeezerLatestReleaseAuditTests(unittest.TestCase):
             ["Rey Tony", "Talent Fuego"],
         )
         self.assertEqual(unique[1]["deezer_track_id"], "9002")
+
+    def test_audit_artist_preserves_deezer_album_track_order(self):
+        class FakeClient:
+            def get(self, path, params=None):
+                return {"id": 123, "name": "Anyelazo"}
+
+            def all_artist_albums(self, artist_id):
+                return [{
+                    "id": 700,
+                    "title": "EP de prueba",
+                    "release_date": "2026-04-02",
+                    "record_type": "EP",
+                    "nb_tracks": 2,
+                    "link": "https://www.deezer.com/album/700",
+                }]
+
+            def album_detail(self, album_id):
+                return {
+                    "id": 700,
+                    "title": "EP de prueba",
+                    "release_date": "2026-04-02",
+                    "record_type": "EP",
+                    "nb_tracks": 2,
+                    "cover_xl": "https://example.invalid/cover.jpg",
+                }
+
+            def all_album_tracks(self, album_id):
+                return [
+                    {"id": 701, "title": "Primera", "track_position": 1, "artist": {"name": "Anyelazo"}},
+                    {"id": 702, "title": "Segunda", "track_position": 2, "artist": {"name": "Anyelazo"}},
+                ]
+
+        result = audit_artist(
+            FakeClient(),
+            {
+                "nombre_configurado": "Anyelazo",
+                "deezer_id": "123",
+                "orden": "0",
+            },
+            2026,
+        )
+        self.assertEqual(result["estado"], "verificado")
+        self.assertEqual(
+            [track["titulo"] for track in result["lanzamientos_candidatos"][0]["pistas"]],
+            ["Primera", "Segunda"],
+        )
+        self.assertEqual(result["pistas_recibidas"], 2)
 
     def test_deezer_api_error_payload_is_not_treated_as_empty_catalog(self):
         session = Mock()
