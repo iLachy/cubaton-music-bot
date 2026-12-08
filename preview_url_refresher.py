@@ -6,7 +6,7 @@ from collections import Counter
 from pathlib import Path
 from urllib.parse import urlparse
 import requests
-from apple_music_search import MATCH_THRESHOLD, artist_similarity, search_apple_music, title_similarity, version_compatibility
+from apple_music_search import MATCH_THRESHOLD, artist_similarity, normalize_text, search_apple_music, title_similarity, version_compatibility
 
 ITUNES_LOOKUP = "https://itunes.apple.com/lookup"
 DEEZER_API = "https://api.deezer.com"
@@ -31,9 +31,12 @@ def _artists(value):
 
 def _validate_candidate(row, title, artist, duration, source):
     title_score = title_similarity(row["titulo"].strip(), title)
-    artist_score = artist_similarity(_artists(row["creditos_deezer"]), artist)
+    expected_artists = _artists(row["creditos_deezer"])
+    artist_score = artist_similarity(expected_artists, artist)
+    # Deezer's track endpoint exposes only the primary artist in some cases.
+    primary_artist_matches = normalize_text(artist) in {normalize_text(name) for name in expected_artists}
     compatible, *_ = version_compatibility(row["titulo"].strip(), title)
-    if not compatible or title_score < 0.90 or artist_score < 0.50:
+    if not compatible or title_score < 0.90 or (artist_score < 0.50 and not primary_artist_matches):
         raise RefreshError(f"Candidato {source} no compatible: título={title_score:.3f}, artista={artist_score:.3f}, versión={compatible}.")
     try:
         expected_duration = int(row.get("duracion_candidato_ytmusic") or 0)
