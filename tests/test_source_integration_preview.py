@@ -15,7 +15,7 @@ from source_integration_preview import (
 
 class SourceIntegrationPreviewTests(unittest.TestCase):
     def test_deezer_diagnostics_keep_http_json_and_api_errors(self):
-        output = "\\n".join([
+        output = "\n".join([
             "  Deezer: error HTTP consultando /artist/268432602/albums: Timeout",
             "  Deezer: respuesta no JSON en /artist/268432602/albums (HTTP 503, Content-Type: text/html); cuerpo='<html>busy</html>'",
             "  Deezer: /artist/268432602/albums devolvió error (HTTP 200): {'code': 4}",
