@@ -18,7 +18,12 @@ from release_link_resolver import resolver_enlace_ytmusic
 
 PATRON_PROBLEMA_YTM = re.compile(r"^(?:AVISO:|ERROR\b|No se pudo obtener\b)", re.IGNORECASE)
 PATRON_ERROR_DEEZER = re.compile(
-    r"Deezer: (?:no se pudo leer el catálogo|error consultando|/.* devolvió error)",
+    r"^\\s*Deezer:\\s*(?:"
+    r"no se pudo leer el catálogo|"
+    r"error\\b|"
+    r"respuesta no JSON\\b|"
+    r"/.* devolvió error"
+    r")",
     re.IGNORECASE,
 )
 
@@ -34,6 +39,14 @@ def _problemas_youtube(salida: str) -> list[str]:
     return [
         linea.strip() for linea in salida.splitlines()
         if PATRON_PROBLEMA_YTM.search(linea.strip())
+    ]
+
+
+def _problemas_deezer(salida: str) -> list[str]:
+    """Conserva tanto el error general como el diagnóstico HTTP/API detallado."""
+    return [
+        linea.strip() for linea in salida.splitlines()
+        if PATRON_ERROR_DEEZER.search(linea.strip())
     ]
 
 
@@ -305,10 +318,7 @@ def ejecutar(limite_resolver: int = 40, artista_nombre: str | None = None, anio:
                     artista,
                     historial_temporal,
                 )
-            errores_dz = [
-                linea.strip() for linea in captura_deezer.getvalue().splitlines()
-                if PATRON_ERROR_DEEZER.search(linea.strip())
-            ]
+            errores_dz = _problemas_deezer(captura_deezer.getvalue())
             actuales_dz = [
                 c for c in (canciones_dz or []) if _es_del_anio(c, anio_actual)
             ]
@@ -328,7 +338,8 @@ def ejecutar(limite_resolver: int = 40, artista_nombre: str | None = None, anio:
                     else "sin_lanzamientos_del_anio"
                 ),
                 "canciones_anio_actual": len(actuales_dz),
-                "diagnosticos": errores_dz[:10],
+                "diagnosticos": errores_dz[:20],
+                "diagnosticos_adicionales": max(0, len(errores_dz) - 20),
             }
         except Exception as error:
             estado_deezer[nombre] = {
