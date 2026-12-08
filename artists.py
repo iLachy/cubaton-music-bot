@@ -149,6 +149,7 @@ ARTISTAS = [
         "channel_ids": [
             "UCiT8PzlQqtPC7lWFh3--4jw",
             "UCUmbJ10w6Sljv-zIv0iQxNw",
+            "UCL2y69awsxlPljbUNQTbHTg",
         ],
     },
     {
