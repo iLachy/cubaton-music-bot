@@ -1,0 +1,68 @@
+name: Telegram batch preflight (read-only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      manifest_path:
+        description: "Ruta dentro del repositorio al CSV curado de 51 canciones"
+        required: true
+        default: "publication/manifiesto-publicacion-51-canciones-con-previews.csv"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: telegram-batch-preflight
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Validate curated batch without Telegram
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Install preflight dependency
+        run: python -m pip install requests==2.34.2
+
+      - name: Validate code and tests
+        run: |
+          python -m py_compile telegram_batch_preflight.py
+          python -m unittest discover -s tests -p "test_telegram_batch_preflight.py" -v
+
+      - name: Validate manifest path
+        id: manifest
+        env:
+          MANIFEST_PATH: ${{ inputs.manifest_path }}
+        run: |
+          set -euo pipefail
+          case "$MANIFEST_PATH" in
+            ""|/*|*".."*) echo "::error::Ruta de manifiesto no permitida."; exit 1 ;;
+          esac
+          test -f "$GITHUB_WORKSPACE/$MANIFEST_PATH"
+          echo "path=$GITHUB_WORKSPACE/$MANIFEST_PATH" >> "$GITHUB_OUTPUT"
+
+      - name: Run read-only preflight
+        run: |
+          python telegram_batch_preflight.py \
+            --manifest "${{ steps.manifest.outputs.path }}" \
+            --output telegram-batch-preflight.json
+
+      - name: Upload preflight report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: telegram-batch-preflight
+          path: telegram-batch-preflight.json
+          if-no-files-found: warn
+          retention-days: 14
