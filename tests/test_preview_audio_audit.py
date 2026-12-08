@@ -87,7 +87,7 @@ class PreviewAuditTests(unittest.TestCase):
     def test_ambiguous_apple_match_falls_back_to_deezer(self, get_json, apple, deezer, validate):
         result = audit.audit_track(make_track())
         self.assertEqual(result["apple_music"]["estado"], "ambiguo")
-        self.assertEqual(result["estado"], "sin_preview")
+        self.assertEqual(result["estado"], "coincidencia_ambigua")
         deezer.assert_called_once()
         validate.assert_not_called()
 
