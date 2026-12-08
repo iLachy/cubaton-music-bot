@@ -1,0 +1,51 @@
+name: Deezer latest release audit (read-only)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deezer-latest-release-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    name: Audit Deezer latest releases
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Install audit-only dependency
+        run: python -m pip install requests==2.34.2
+
+      - name: Validate audit code and tests
+        run: |
+          python -m py_compile deezer_latest_release_audit.py
+          python -m unittest discover -s tests -p "test_deezer_latest_release_audit.py" -v
+
+      - name: Run Deezer latest release audit (read-only)
+        run: |
+          set -o pipefail
+          python deezer_latest_release_audit.py --year 2026 --output-dir . | tee "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Deezer audit artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: deezer-latest-release-audit
+          path: |
+            deezer-latest-release-report.json
+            deezer-latest-release-tracks.csv
+          if-no-files-found: warn
+          retention-days: 30
