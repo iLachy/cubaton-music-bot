@@ -18,10 +18,10 @@ from release_link_resolver import resolver_enlace_ytmusic
 
 PATRON_PROBLEMA_YTM = re.compile(r"^(?:AVISO:|ERROR\b|No se pudo obtener\b)", re.IGNORECASE)
 PATRON_ERROR_DEEZER = re.compile(
-    r"^\\s*Deezer:\\s*(?:"
+    r"^\s*Deezer:\s*(?:"
     r"no se pudo leer el catálogo|"
-    r"error\\b|"
-    r"respuesta no JSON\\b|"
+    r"error\b|"
+    r"respuesta no JSON\b|"
     r"/.* devolvió error"
     r")",
     re.IGNORECASE,
