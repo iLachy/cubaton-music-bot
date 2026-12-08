@@ -427,6 +427,7 @@ def audit_artist(client: DeezerClient, artist: dict[str, str], target_year: int)
                     "artistas": row["artistas"],
                     "disco": disc,
                     "posicion": position,
+                    "orden_api": stable_order,
                     "url": row["deezer_track_url"],
                 })
                 track_rows.append(row)
