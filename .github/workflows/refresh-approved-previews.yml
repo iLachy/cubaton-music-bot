@@ -1,0 +1,71 @@
+name: Refresh approved previews (read-only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      manifest_path:
+        description: "Manifiesto aprobado dentro de publication/"
+        required: true
+        default: "publication/manifiesto-publicacion-51-canciones-con-previews.csv"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: refresh-approved-previews
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Refresh selected preview URLs without publishing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Install audit-only dependency
+        run: python -m pip install requests==2.34.2
+      - name: Validate refresher and tests
+        run: |
+          python -m py_compile apple_music_search.py preview_url_refresher.py
+          python -m unittest discover -s tests -p "test_preview_url_refresher.py" -v
+      - name: Validate manifest path
+        id: manifest
+        env:
+          MANIFEST_PATH: \${{ inputs.manifest_path }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$MANIFEST_PATH" =~ ^publication/[A-Za-z0-9_-]+[.]csv$ ]]; then
+            echo "::error::La ruta debe ser un CSV dentro de publication/."; exit 1
+          fi
+          test -f "$GITHUB_WORKSPACE/$MANIFEST_PATH"
+          echo "path=$GITHUB_WORKSPACE/$MANIFEST_PATH" >> "$GITHUB_OUTPUT"
+      - name: Refresh and validate preview URLs
+        id: refresh
+        continue-on-error: true
+        run: |
+          python preview_url_refresher.py \
+            --manifest "\${{ steps.manifest.outputs.path }}" \
+            --output-dir preview-refresh-output
+      - name: Upload refreshed manifest and report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: refreshed-approved-previews
+          path: |
+            preview-refresh-output/manifiesto-51-previews-renovados.csv
+            preview-refresh-output/preview-refresh-report.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Fail if any preview needs review
+        if: steps.refresh.outcome != 'success'
+        run: |
+          echo "::error::Al menos un preview no pudo renovarse y validarse. Revisar el artefacto; no publicar."
+          exit 1
