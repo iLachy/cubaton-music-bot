@@ -39,7 +39,7 @@ jobs:
       - name: Validate manifest path
         id: manifest
         env:
-          MANIFEST_PATH: \${{ inputs.manifest_path }}
+          MANIFEST_PATH: ${{ inputs.manifest_path }}
         run: |
           set -euo pipefail
           if [[ ! "$MANIFEST_PATH" =~ ^publication/[A-Za-z0-9_-]+[.]csv$ ]]; then
@@ -52,7 +52,7 @@ jobs:
         continue-on-error: true
         run: |
           python preview_url_refresher.py \
-            --manifest "\${{ steps.manifest.outputs.path }}" \
+            --manifest "${{ steps.manifest.outputs.path }}" \
             --output-dir preview-refresh-output
       - name: Upload refreshed manifest and report
         if: always()
