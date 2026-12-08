@@ -74,6 +74,44 @@ class SourceIntegrationPreviewTests(unittest.TestCase):
         self.assertEqual(resultado["coincidencias"][0]["ytmusic"]["id"], "video:yt-1")
         self.assertEqual(resultado["solo_deezer"], [])
 
+    def test_singles_summary_browse_ids_are_used_without_pagination_handles(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+
+        ytmusic = Mock()
+        ytmusic.get_artist.return_value = {
+            "singles": {
+                "results": [{
+                    "browseId": "MPREb_single_2026",
+                    "title": "Single visible",
+                    "year": "2026",
+                }]
+            },
+            "albums": {"results": []},
+        }
+        ytmusic.get_album.return_value = {
+            "type": "Single",
+            "year": "2026",
+            "tracks": [{
+                "videoId": "video-single-2026",
+                "title": "Single visible",
+                "artists": [{"name": "Artista Uno"}],
+            }],
+        }
+
+        output = StringIO()
+        with redirect_stdout(output):
+            canciones = bot.obtener_lanzamientos_artista(
+                ytmusic,
+                {"nombre": "Artista Uno", "channel_id": "UCartist"},
+            )
+
+        self.assertEqual(len(canciones), 1)
+        self.assertEqual(canciones[0]["video_id"], "video-single-2026")
+        self.assertEqual(canciones[0]["anio"], "2026")
+        self.assertIn("el catálogo puede seguir incompleto", output.getvalue())
+        ytmusic.get_album.assert_called_once_with("MPREb_single_2026")
+
     def test_identifies_ytmusic_only_tracks(self):
         ytm = [
             {"id": "video:yt-1", "titulo": "Tema A", "artista_monitorizado": "Artista Uno"},

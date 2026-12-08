@@ -1172,6 +1172,94 @@ def obtener_lanzamientos_artista(
                     canciones.append(cancion)
                     canciones_procesadas.add(cancion_id)
 
+        # Si YouTube Music no expone los handles de paginación de singles,
+        # algunos resultados individuales todavía incluyen browseId. Abrimos
+        # esos lanzamientos visibles para no perder sus pistas, pero mantenemos
+        # el aviso de catálogo incompleto porque no podemos recorrer todas las páginas.
+        if not (singles_browse_id and singles_params) and singles.get("results"):
+            print(
+                f"AVISO: {nombre} procesará los singles visibles individualmente; "
+                "el catálogo puede seguir incompleto al no existir paginación."
+            )
+            for single in singles.get("results") or []:
+                if not isinstance(single, dict):
+                    print(f"AVISO: resultado de single inválido para {nombre}.")
+                    continue
+
+                browse_id = single.get("browseId")
+                if not browse_id:
+                    print(
+                        f"AVISO: single visible sin browseId para {nombre}: "
+                        f"{single.get('title') or 'Sin título'}."
+                    )
+                    continue
+
+                titulo_single = single.get("title") or "Sin título"
+                try:
+                    datos_single = ytmusic.get_album(browse_id)
+                except Exception as error:
+                    print(
+                        f"ERROR obteniendo el single visible {titulo_single} "
+                        f"({browse_id}) de {nombre}: {error}"
+                    )
+                    continue
+
+                if not datos_single:
+                    print(
+                        f"AVISO: no se recibieron datos del single visible "
+                        f"{titulo_single} ({browse_id}) de {nombre}."
+                    )
+                    continue
+
+                tipo_single = str(
+                    datos_single.get("type") or single.get("type") or "Single"
+                ).strip()
+                if tipo_single.casefold() == "ep":
+                    tipo_single = "EP"
+                elif tipo_single.casefold() in ("album", "álbum"):
+                    tipo_single = "Album"
+                else:
+                    tipo_single = "Single"
+
+                anio_single = datos_single.get("year") or single.get("year", "")
+                tracks_single = datos_single.get("tracks") or []
+                if not tracks_single:
+                    print(
+                        f"AVISO: el single visible {titulo_single} de {nombre} "
+                        "no devolvió pistas."
+                    )
+                    continue
+
+                for track in tracks_single:
+                    if not isinstance(track, dict) or not track.get("videoId"):
+                        print(
+                            f"AVISO: pista sin videoId en el single visible "
+                            f"{titulo_single} de {nombre}."
+                        )
+                        continue
+
+                    video_id = track["videoId"]
+                    cancion_id = f"video:{video_id}"
+                    if cancion_id in canciones_procesadas:
+                        continue
+
+                    cancion = crear_cancion_desde_track(
+                        track,
+                        nombre,
+                        tipo_single,
+                        anio_single,
+                        titulo_lanzamiento=titulo_single,
+                        album_browse_id=browse_id,
+                    )
+                    if not cancion:
+                        continue
+
+                    cancion["_canal_origen"] = channel_id
+                    cancion["_orden_origen"] = len(canciones)
+                    cancion["_fuente_solo_ultima"] = False
+                    canciones.append(cancion)
+                    canciones_procesadas.add(cancion_id)
+
         # ========================================================
         # EP / ÁLBUMES
         # ========================================================
