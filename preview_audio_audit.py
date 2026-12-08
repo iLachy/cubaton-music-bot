@@ -238,11 +238,52 @@ def audit_track(track: dict[str, Any], session: requests.Session | None = None) 
                 "validacion_audio": validation,
             })
         except Exception as exc:
-            base["estado"] = "preview_url_invalida"
-            base["fuente_preview"] = source
-            base["preview_url"] = url
-            base["candidato_seleccionado"] = candidate
             base["validacion_audio"] = {"error": f"{type(exc).__name__}: {exc}"}
+            # Si el recurso de Apple falla al descargarse/validarse, intentar Deezer.
+            if source == "Apple Music":
+                deezer, deezer_errors = _deezer_candidates(session, track, duration)
+                base["deezer_preview"] = {
+                    "estado": "coincidencia" if deezer else ("error" if deezer_errors else "sin_preview_coincidente"),
+                    "candidatos": deezer[:10], "errores": deezer_errors,
+                }
+                if len(deezer) == 1:
+                    fallback = deezer[0]
+                elif len(deezer) > 1 and deezer[0].get("duration_delta_segundos") != deezer[1].get("duration_delta_segundos"):
+                    fallback = deezer[0]
+                else:
+                    fallback = None
+                if fallback:
+                    try:
+                        fallback_validation = _validate_audio(session, fallback["preview_url"])
+                        base.update({
+                            "estado": "preview_validado",
+                            "fuente_preview": "Deezer",
+                            "preview_url": fallback["preview_url"],
+                            "candidato_seleccionado": fallback,
+                            "validacion_audio": fallback_validation,
+                        })
+                    except Exception as fallback_exc:
+                        base.update({
+                            "estado": "preview_url_invalida",
+                            "fuente_preview": "Deezer",
+                            "preview_url": fallback["preview_url"],
+                            "candidato_seleccionado": fallback,
+                            "validacion_audio": {"error": f"{type(fallback_exc).__name__}: {fallback_exc}"},
+                        })
+                else:
+                    base.update({
+                        "estado": "preview_url_invalida",
+                        "fuente_preview": source,
+                        "preview_url": url,
+                        "candidato_seleccionado": candidate,
+                    })
+            else:
+                base.update({
+                    "estado": "preview_url_invalida",
+                    "fuente_preview": source,
+                    "preview_url": url,
+                    "candidato_seleccionado": candidate,
+                })
     elif base["apple_music"]["estado"] == "error" and base["deezer_preview"]["estado"] == "error":
         base["estado"] = "error"
     elif base["apple_music"]["estado"] == "ambiguo" or base["deezer_preview"]["estado"] == "ambiguo":
