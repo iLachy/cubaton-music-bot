@@ -1,0 +1,72 @@
+name: Preview audio audit (read-only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      ytm_run_id:
+        description: "Run ID del informe YTM aprobado con las 51 pistas"
+        required: true
+        default: "47994361551"
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: preview-audio-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    name: Audit Apple Music and Deezer previews
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Install audit-only dependency
+        run: python -m pip install requests==2.34.2
+
+      - name: Download approved YouTube Music audit artifact (read-only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          YTM_RUN_ID: ${{ inputs.ytm_run_id }}
+        run: |
+          mkdir -p ytm-source
+          gh run download "$YTM_RUN_ID" \
+            --repo "$GITHUB_REPOSITORY" \
+            --name youtube-music-match-audit \
+            --dir ytm-source
+          test -s ytm-source/youtube-music-match-audit.json
+
+      - name: Validate audit code and tests
+        run: |
+          python -m py_compile apple_music_search.py preview_audio_audit.py
+          python -m unittest discover -s tests -p "test_preview_audio_audit.py" -v
+
+      - name: Run preview audit (read-only)
+        run: |
+          set -o pipefail
+          python preview_audio_audit.py \
+            --input ytm-source/youtube-music-match-audit.json \
+            --output-dir . | tee "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload preview audit artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: preview-audio-audit
+          path: |
+            preview-audit-report.json
+            preview-audit.csv
+          if-no-files-found: warn
+          retention-days: 30
