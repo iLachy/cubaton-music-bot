@@ -6,6 +6,7 @@ from bot import crear_cancion_desde_track
 
 from source_integration_preview import (
     comparar_catalogos,
+    _problemas_deezer,
     seleccionar_artistas,
     resumir_catalogo_global,
     seleccionar_muestra_resolver,
@@ -13,6 +14,21 @@ from source_integration_preview import (
 
 
 class SourceIntegrationPreviewTests(unittest.TestCase):
+    def test_deezer_diagnostics_keep_http_json_and_api_errors(self):
+        output = "\\n".join([
+            "  Deezer: error HTTP consultando /artist/268432602/albums: Timeout",
+            "  Deezer: respuesta no JSON en /artist/268432602/albums (HTTP 503, Content-Type: text/html); cuerpo='<html>busy</html>'",
+            "  Deezer: /artist/268432602/albums devolvió error (HTTP 200): {'code': 4}",
+            "  Deezer: no se pudo leer el catálogo de Kaly Y Kowa.",
+            "  Deezer: 12 canción(es) candidata(s).",
+        ])
+        diagnosticos = _problemas_deezer(output)
+        self.assertEqual(len(diagnosticos), 4)
+        self.assertIn("HTTP consultando", diagnosticos[0])
+        self.assertIn("HTTP 503", diagnosticos[1])
+        self.assertIn("code", diagnosticos[2])
+        self.assertIn("Kaly Y Kowa", diagnosticos[3])
+
     def test_selects_one_artist_case_insensitively(self):
         artists = [{"nombre": "Bebeshito"}, {"nombre": "Dany Ome"}]
         self.assertEqual(seleccionar_artistas(artists, "bebeshito"), [{"nombre": "Bebeshito"}])
