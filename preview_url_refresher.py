@@ -65,7 +65,15 @@ def _deezer_preview(session, candidate_id):
         raise RefreshError(f"Deezer track {candidate_id} no ofrece preview.")
     return preview, payload
 
+def _canonical_track_id(value):
+    """Normalize integer IDs serialized by spreadsheets as e.g. 1840809015.0."""
+    candidate = str(value or "").strip()
+    match = re.fullmatch(r"([0-9]+)\.0+", candidate)
+    return match.group(1) if match else candidate
+
+
 def _apple_lookup(session, candidate_id):
+    candidate_id = _canonical_track_id(candidate_id)
     payload = _get_json(session, ITUNES_LOOKUP, {"id": candidate_id, "country": "us", "entity": "song"})
     results = payload.get("results") or []
     match = next((item for item in results if str(item.get("trackId") or "") == str(candidate_id)), None)
@@ -93,7 +101,9 @@ def _apple_search(row):
 def refresh_row(row, session):
     updated = dict(row)
     source = (row.get("preview_fuente") or "").strip()
-    candidate_id = (row.get("preview_track_id_candidato") or "").strip()
+    candidate_id = _canonical_track_id(row.get("preview_track_id_candidato"))
+    if candidate_id:
+        updated["preview_track_id_candidato"] = candidate_id
     manual = bool(candidate_id) or "manual" in (row.get("preview_seleccion") or "").casefold()
     try:
         if source.casefold() == "apple music":
