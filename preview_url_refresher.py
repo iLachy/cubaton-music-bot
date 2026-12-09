@@ -98,6 +98,35 @@ def _apple_search(row):
             raise RefreshError("Apple Music devolvió coincidencias ambiguas; no se seleccionó ninguna.")
     return str(best["preview_url"]), str(best["track_id"]), best
 
+DIAGNOSTIC_FIELDS = (
+    "preview_candidato_fuente", "preview_candidato_id", "preview_candidato_titulo",
+    "preview_candidato_artista", "preview_candidato_isrc", "preview_candidato_duracion_segundos",
+    "preview_candidato_similitud_titulo", "preview_candidato_similitud_artista",
+    "preview_candidato_version_compatible", "preview_candidato_version_motivo",
+)
+
+
+def _record_candidate_diagnostics(updated, row, title, artist, duration, source, candidate_id, details):
+    """Preserve source metadata and match scores even when strict validation rejects a candidate."""
+    compatible, *_ = version_compatibility(row["titulo"].strip(), title or "")
+    try:
+        duration_value = round(float(duration), 3) if duration not in (None, "") else ""
+    except (TypeError, ValueError):
+        duration_value = ""
+    updated.update({
+        "preview_candidato_fuente": source,
+        "preview_candidato_id": str(candidate_id or ""),
+        "preview_candidato_titulo": title or "",
+        "preview_candidato_artista": artist or "",
+        "preview_candidato_isrc": str(details.get("isrc") or ""),
+        "preview_candidato_duracion_segundos": duration_value,
+        "preview_candidato_similitud_titulo": round(title_similarity(row["titulo"].strip(), title or ""), 4),
+        "preview_candidato_similitud_artista": round(artist_similarity(_artists(row["creditos_deezer"]), artist or ""), 4),
+        "preview_candidato_version_compatible": compatible,
+        "preview_candidato_version_motivo": version_compatibility(row["titulo"].strip(), title or "")[3],
+    })
+
+
 def refresh_row(row, session):
     updated = dict(row)
     source = (row.get("preview_fuente") or "").strip()
@@ -110,16 +139,23 @@ def refresh_row(row, session):
             if candidate_id:
                 url, details = _apple_lookup(session, candidate_id)
                 duration = (details.get("trackTimeMillis") or 0) / 1000
-                _validate_candidate(row, details.get("trackName") or "", details.get("artistName") or "", duration, "Apple Music")
                 selected_id = candidate_id
             else:
                 url, selected_id, details = _apple_search(row)
+                duration = details.get("duracion_segundos")
+            candidate_title = details.get("trackName") or details.get("titulo") or ""
+            candidate_artist = details.get("artistName") or details.get("artista") or ""
+            _record_candidate_diagnostics(updated, row, candidate_title, candidate_artist, duration, "Apple Music", selected_id, details)
+            _validate_candidate(row, candidate_title, candidate_artist, duration, "Apple Music")
             _validate_audio(session, url)
             selected_source = "Apple Music"
         elif source.casefold() == "deezer":
             selected_id = candidate_id or str(row["deezer_track_id"])
             url, details = _deezer_preview(session, selected_id)
-            _validate_candidate(row, details.get("title") or "", (details.get("artist") or {}).get("name") or "", details.get("duration"), "Deezer")
+            candidate_title = details.get("title") or ""
+            candidate_artist = (details.get("artist") or {}).get("name") or ""
+            _record_candidate_diagnostics(updated, row, candidate_title, candidate_artist, details.get("duration"), "Deezer", selected_id, details)
+            _validate_candidate(row, candidate_title, candidate_artist, details.get("duration"), "Deezer")
             _validate_audio(session, url)
             selected_source = "Deezer"
         else:
@@ -129,7 +165,10 @@ def refresh_row(row, session):
         if source.casefold() == "apple music" and not manual:
             try:
                 url, details = _deezer_preview(session, str(row["deezer_track_id"]))
-                _validate_candidate(row, details.get("title") or "", (details.get("artist") or {}).get("name") or "", details.get("duration"), "Deezer")
+                candidate_title = details.get("title") or ""
+                candidate_artist = (details.get("artist") or {}).get("name") or ""
+                _record_candidate_diagnostics(updated, row, candidate_title, candidate_artist, details.get("duration"), "Deezer", row["deezer_track_id"], details)
+                _validate_candidate(row, candidate_title, candidate_artist, details.get("duration"), "Deezer")
                 _validate_audio(session, url)
                 updated.update({"preview_fuente": "Deezer", "preview_url": url, "preview_track_id_candidato": str(row["deezer_track_id"]), "preview_validacion": "Validado al renovar (descarga y firma/formato)", "preview_refresco_estado": "preview_refrescado_validado", "preview_refresco_error": ""})
                 return updated
@@ -153,7 +192,7 @@ def run(manifest, output_dir, pause_seconds=0.2):
         raise RefreshError("El orden del manifiesto no es consecutivo del 1 al 51.")
     if len({r["deezer_track_id"] for r in rows}) != 51:
         raise RefreshError("Hay Deezer track IDs duplicados.")
-    for extra in ("preview_refresco_estado", "preview_refresco_error"):
+    for extra in ("preview_refresco_estado", "preview_refresco_error", *DIAGNOSTIC_FIELDS):
         if extra not in fieldnames:
             fieldnames.append(extra)
     session = requests.Session()
@@ -184,7 +223,7 @@ def run(manifest, output_dir, pause_seconds=0.2):
             "limite": "La validación técnica del recurso no es una huella acústica y no demuestra por sí sola la identidad sonora de la grabación."
         },
         "csv_generado": csv_path.name,
-        "resultados": [{"orden": r["orden_publicacion"], "titulo": r["titulo"], "fuente": r["preview_fuente"], "candidato": r["preview_track_id_candidato"], "estado": r["preview_refresco_estado"], "error": r["preview_refresco_error"]} for r in refreshed]
+        "resultados": [{"orden": r["orden_publicacion"], "titulo": r["titulo"], "fuente": r["preview_fuente"], "candidato": r["preview_track_id_candidato"], "estado": r["preview_refresco_estado"], "error": r["preview_refresco_error"], "diagnostico_candidato": {key: r.get(key) for key in DIAGNOSTIC_FIELDS}} for r in refreshed]
     }
     (output_dir / "preview-refresh-report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return report
