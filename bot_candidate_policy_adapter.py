@@ -20,11 +20,20 @@ def _creditos_desde_esquema_bot(valor):
     creditos = []
     for parte in partes:
         for bloque in parte.split(","):
-            creditos.extend(
-                item.strip()
-                for item in _SEPARADOR_FEAT.split(bloque)
-                if item.strip()
-            )
+            for item in _SEPARADOR_FEAT.split(bloque):
+                item = item.strip()
+                if not item:
+                    continue
+                # Conserva el crédito conjunto completo y añade sus miembros
+                # individuales. Esto cubre la normalización especial
+                # "Rey Tony & Helabusador" sin perder nombres de dúos.
+                creditos.append(item)
+                if "&" in item:
+                    creditos.extend(
+                        miembro.strip()
+                        for miembro in item.split("&")
+                        if miembro.strip()
+                    )
     return creditos
 
 

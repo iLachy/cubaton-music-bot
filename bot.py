@@ -17,7 +17,6 @@ from config import (
     TELEGRAM_CHAT_ID,
     TELEGRAM_ALERT_CHAT_ID,
     TELEGRAM_API,
-    MAX_ANTIGUEDAD_ANIOS,
     PUBLICAR_SIN_PORTADA_SI_FALLA,
     ENVIAR_PREVIEW_AUDIO,
     BOTON_EN_POST,
@@ -31,8 +30,60 @@ from artists import ARTISTAS
 from logging_setup import get_logger
 from telegram_message_state import TelegramMessageState, PublicationStateError
 from release_link_resolver import resolver_enlace_ytmusic
+from bot_candidate_policy_adapter import evaluar_cancion_bot
 
 log = get_logger("bot")
+
+
+def evaluar_cancion_para_detector(
+    cancion,
+    artista_esperado,
+    historial_ids=(),
+    current_year=None,
+):
+    """Aplica la política anual y de atribución a una canción normalizada.
+
+    Se mantiene pura: no consulta servicios ni modifica el historial recibido.
+    La deduplicación por claves entre fuentes continúa en el flujo principal.
+    """
+    return evaluar_cancion_bot(
+        cancion,
+        artista_esperado,
+        historial_ids=historial_ids,
+        current_year=current_year,
+    )
+
+
+def filtrar_canciones_por_politica(
+    canciones,
+    artista_esperado,
+    historial_ids=(),
+    current_year=None,
+):
+    """Separa candidatos incluidos, excluidos y retenidos para revisión.
+
+    No muta canciones ni historial. Debe ejecutarse antes de preparar fuentes
+    nuevas para impedir que lanzamientos antiguos se registren como históricos.
+    """
+    incluidas = []
+    excluidas = []
+    revision_manual = []
+
+    for cancion in canciones:
+        decision = evaluar_cancion_para_detector(
+            cancion,
+            artista_esperado,
+            historial_ids=historial_ids,
+            current_year=current_year,
+        )
+        if decision["decision"] == "incluir":
+            incluidas.append(cancion)
+        elif decision["decision"] == "excluir":
+            excluidas.append((cancion, decision))
+        else:
+            revision_manual.append((cancion, decision))
+
+    return incluidas, excluidas, revision_manual
 
 
 # ============================================================
@@ -3174,12 +3225,41 @@ def main():
             if cancion.get("id") in canciones_publicadas:
                 registrar_claves_cancion(canciones_publicadas, cancion)
 
-        # Para artistas nuevos o canales nuevos configurados con la regla
-        # "solo la última", los lanzamientos anteriores se registran como
-        # históricos y solamente el más reciente queda disponible para
-        # publicación.
-        canciones = preparar_nuevas_fuentes(
+        # Aplicar la política anual antes de preparar fuentes nuevas:
+        # así los lanzamientos antiguos tampoco se registran como históricos
+        # por la regla de "solo la última".
+        (
+            canciones_elegibles,
+            canciones_excluidas,
+            canciones_revision_manual,
+        ) = filtrar_canciones_por_politica(
             canciones,
+            artista["nombre"],
+            historial_ids=canciones_publicadas,
+            current_year=datetime.now(timezone.utc).year,
+        )
+
+        for cancion, decision in canciones_excluidas:
+            print(
+                "  Omitida (fuera del año actual): "
+                f"{cancion.get('titulo')} "
+                f"[{decision['motivo']}]"
+            )
+
+        for cancion, decision in canciones_revision_manual:
+            log.warning(
+                "Candidata retenida para revisión manual: artista=%s, "
+                "cancion=%s, año=%s, motivo=%s",
+                artista["nombre"],
+                cancion.get("titulo"),
+                cancion.get("anio"),
+                decision["motivo"],
+            )
+            # No se registra como publicada ni entra en el selector
+            # de la fuente nueva; podrá reevaluarse más adelante.
+
+        canciones = preparar_nuevas_fuentes(
+            canciones_elegibles,
             canciones_publicadas,
         )
 
@@ -3218,21 +3298,6 @@ def main():
                     f"{cancion['titulo']}"
                 )
                 canciones_publicadas.add(cancion_id)
-                continue
-
-            # Demasiado antigua: se registra como histórica
-            anio_numero = _anio_numerico(cancion)
-            anio_limite = (
-                datetime.now(timezone.utc).year
-                - MAX_ANTIGUEDAD_ANIOS
-            )
-            if anio_numero and anio_numero < anio_limite:
-                print(
-                    f"  Omitida (año {anio_numero}, antigua): "
-                    f"{cancion['titulo']}"
-                )
-                canciones_publicadas.add(cancion_id)
-                registrar_claves_cancion(canciones_publicadas, cancion)
                 continue
 
             detectadas_en_esta_ejecucion.add(
