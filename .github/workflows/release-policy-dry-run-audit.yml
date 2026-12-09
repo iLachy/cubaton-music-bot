@@ -1,0 +1,62 @@
+name: Release policy dry-run audit
+
+on:
+  workflow_dispatch:
+    inputs:
+      year:
+        description: "Año a evaluar (vacío = año UTC actual)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-policy-dry-run-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    name: Audit monitored artists without publishing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Validate audit and policy
+        run: |
+          python -m py_compile bot.py bot_candidate_policy_adapter.py release_candidate_policy.py release_year_policy.py release_policy_dry_run.py
+          python -m unittest discover -s tests -p "test_release_policy_dry_run.py" -v
+
+      - name: Run read-only audit for all monitored artists
+        env:
+          AUDIT_YEAR: ${{ inputs.year }}
+        run: |
+          set -o pipefail
+          if [ -n "$AUDIT_YEAR" ]; then
+            python release_policy_dry_run.py --year "$AUDIT_YEAR" | tee "$GITHUB_STEP_SUMMARY"
+          else
+            python release_policy_dry_run.py | tee "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload dry-run report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-policy-dry-run-report
+          path: release-policy-dry-run-report.json
+          if-no-files-found: warn
+          retention-days: 30
