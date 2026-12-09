@@ -24,7 +24,7 @@ def _creditos(candidato):
     if isinstance(valor, (list, tuple, set)):
         return {_normalizar(x) for x in valor if _normalizar(x)}
     valor = candidato.get("artist_credit") or candidato.get("artist") or ""
-    partes = re.split(r"\\s+(?:feat(?:uring)?\\.?|ft\\.?)\\s+", str(valor), flags=re.I)
+    partes = re.split(r"\s+(?:feat(?:uring)?\.?|ft\.?)\s+", str(valor), flags=re.I)
     return {_normalizar(x) for x in partes if _normalizar(x)}
 
 
