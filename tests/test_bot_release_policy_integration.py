@@ -83,6 +83,41 @@ class BotReleasePolicyIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(result["decision"], "incluir")
 
+    def test_old_new_source_release_is_filtered_before_history_setup(self):
+        old = self.song(
+            anio="2025",
+            _fuente_solo_ultima=True,
+            _canal_origen="UC_NEW_SOURCE",
+        )
+        history = set()
+        eligible, excluded, manual = bot.filtrar_canciones_por_politica(
+            [old], "Mauro y El Pitu", history, current_year=2026
+        )
+        self.assertEqual(eligible, [])
+        self.assertEqual(len(excluded), 1)
+        self.assertEqual(manual, [])
+
+        # Simula el paso siguiente del detector: la fuente nueva solo recibe
+        # candidatos elegibles y no registra el lanzamiento antiguo.
+        bot.preparar_nuevas_fuentes(eligible, history)
+        self.assertEqual(history, set())
+
+    def test_unknown_date_is_held_without_mutating_history(self):
+        unknown = self.song(
+            anio="",
+            _fuente_solo_ultima=True,
+            _canal_origen="UC_NEW_SOURCE",
+        )
+        history = set()
+        eligible, excluded, manual = bot.filtrar_canciones_por_politica(
+            [unknown], "Mauro y El Pitu", history, current_year=2026
+        )
+        self.assertEqual(eligible, [])
+        self.assertEqual(excluded, [])
+        self.assertEqual(len(manual), 1)
+        bot.preparar_nuevas_fuentes(eligible, history)
+        self.assertEqual(history, set())
+
 
 if __name__ == "__main__":
     unittest.main()
