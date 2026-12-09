@@ -3193,12 +3193,42 @@ def main():
             if cancion.get("id") in canciones_publicadas:
                 registrar_claves_cancion(canciones_publicadas, cancion)
 
-        # Para artistas nuevos o canales nuevos configurados con la regla
-        # "solo la última", los lanzamientos anteriores se registran como
-        # históricos y solamente el más reciente queda disponible para
-        # publicación.
+        # Aplicar la política anual antes de preparar fuentes nuevas:
+        # así los lanzamientos antiguos tampoco se registran como históricos
+        # por la regla de "solo la última".
+        canciones_elegibles = []
+        for cancion in canciones:
+            decision = evaluar_cancion_para_detector(
+                cancion,
+                artista["nombre"],
+                historial_ids=canciones_publicadas,
+                current_year=datetime.now(timezone.utc).year,
+            )
+            if decision["decision"] == "excluir":
+                print(
+                    "  Omitida (fuera del año actual): "
+                    f"{cancion.get('titulo')} "
+                    f"[{decision['motivo']}]"
+                )
+                continue
+
+            if decision["decision"] == "revision_manual":
+                log.warning(
+                    "Candidata retenida para revisión manual: artista=%s, "
+                    "cancion=%s, año=%s, motivo=%s",
+                    artista["nombre"],
+                    cancion.get("titulo"),
+                    cancion.get("anio"),
+                    decision["motivo"],
+                )
+                # No se registra como publicada ni entra en el selector
+                # de la fuente nueva; podrá reevaluarse más adelante.
+                continue
+
+            canciones_elegibles.append(cancion)
+
         canciones = preparar_nuevas_fuentes(
-            canciones,
+            canciones_elegibles,
             canciones_publicadas,
         )
 
@@ -3237,34 +3267,6 @@ def main():
                     f"{cancion['titulo']}"
                 )
                 canciones_publicadas.add(cancion_id)
-                continue
-
-            # Política anual: filtra antes de resolver enlaces o previews.
-            decision = evaluar_cancion_para_detector(
-                cancion,
-                artista["nombre"],
-                historial_ids=canciones_publicadas,
-                current_year=datetime.now(timezone.utc).year,
-            )
-            if decision["decision"] == "excluir":
-                print(
-                    "  Omitida (fuera del año actual): "
-                    f"{cancion['titulo']} "
-                    f"[{decision['motivo']}]"
-                )
-                continue
-
-            if decision["decision"] == "revision_manual":
-                log.warning(
-                    "Candidata retenida para revisión manual: artista=%s, "
-                    "cancion=%s, año=%s, motivo=%s",
-                    artista["nombre"],
-                    cancion.get("titulo"),
-                    cancion.get("anio"),
-                    decision["motivo"],
-                )
-                # No se registra como publicada: podrá reevaluarse cuando
-                # exista una fecha o atribución verificable.
                 continue
 
             detectadas_en_esta_ejecucion.add(
