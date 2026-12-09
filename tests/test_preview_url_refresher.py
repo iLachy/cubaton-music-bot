@@ -49,6 +49,20 @@ class RefreshRowTests(unittest.TestCase):
         self.assertEqual(lookup.call_args.args[1], "1001")
         self.assertEqual(result["preview_fuente"], "Deezer")
 
+    @patch("preview_url_refresher._apple_lookup", return_value=("https://new.example/a.m4a", {"trackName":"Tema Uno","artistName":"Otro Artista","trackTimeMillis":180000,"isrc":"USABC2600001"}))
+    def test_manual_apple_rejection_keeps_candidate_diagnostics(self, lookup):
+        result = refresher.refresh_row(row(source="Apple Music", candidate="1840809015"), Mock())
+        self.assertEqual(result["preview_refresco_estado"], "pendiente_revision")
+        self.assertEqual(result["preview_candidato_id"], "1840809015")
+        self.assertEqual(result["preview_candidato_titulo"], "Tema Uno")
+        self.assertEqual(result["preview_candidato_artista"], "Otro Artista")
+        self.assertEqual(result["preview_candidato_isrc"], "USABC2600001")
+        self.assertEqual(result["preview_candidato_similitud_titulo"], 1.0)
+        self.assertEqual(result["preview_candidato_similitud_artista"], 0.0)
+        self.assertTrue(result["preview_candidato_version_compatible"])
+        self.assertIn("artista=0.000", result["preview_refresco_error"])
+
+
 class ManifestTests(unittest.TestCase):
     def test_requires_51_rows_and_never_modifies_input(self):
         with tempfile.TemporaryDirectory() as tmp:
