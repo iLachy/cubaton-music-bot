@@ -26,8 +26,9 @@ class RefreshRowTests(unittest.TestCase):
     @patch("preview_url_refresher._validate_candidate")
     @patch("preview_url_refresher._apple_lookup", return_value=("https://new.example/a.m4a", {"trackName":"Tema Uno","artistName":"Artista Uno","trackTimeMillis":180000}))
     def test_manual_apple_candidate_is_preserved(self, lookup, candidate, validate):
-        result = refresher.refresh_row(row(source="Apple Music", candidate="1840809015"), Mock())
+        result = refresher.refresh_row(row(source="Apple Music", candidate="1840809015.0"), Mock())
         self.assertEqual(lookup.call_args.args[1], "1840809015")
+        self.assertEqual(result["preview_track_id_candidato"], "1840809015")
         self.assertEqual(result["preview_fuente"], "Apple Music")
         self.assertEqual(result["preview_track_id_candidato"], "1840809015")
 
