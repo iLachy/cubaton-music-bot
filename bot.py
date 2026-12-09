@@ -54,6 +54,38 @@ def evaluar_cancion_para_detector(
     )
 
 
+def filtrar_canciones_por_politica(
+    canciones,
+    artista_esperado,
+    historial_ids=(),
+    current_year=None,
+):
+    """Separa candidatos incluidos, excluidos y retenidos para revisión.
+
+    No muta canciones ni historial. Debe ejecutarse antes de preparar fuentes
+    nuevas para impedir que lanzamientos antiguos se registren como históricos.
+    """
+    incluidas = []
+    excluidas = []
+    revision_manual = []
+
+    for cancion in canciones:
+        decision = evaluar_cancion_para_detector(
+            cancion,
+            artista_esperado,
+            historial_ids=historial_ids,
+            current_year=current_year,
+        )
+        if decision["decision"] == "incluir":
+            incluidas.append(cancion)
+        elif decision["decision"] == "excluir":
+            excluidas.append((cancion, decision))
+        else:
+            revision_manual.append((cancion, decision))
+
+    return incluidas, excluidas, revision_manual
+
+
 # ============================================================
 # UTILIDADES
 # ============================================================
@@ -3196,36 +3228,35 @@ def main():
         # Aplicar la política anual antes de preparar fuentes nuevas:
         # así los lanzamientos antiguos tampoco se registran como históricos
         # por la regla de "solo la última".
-        canciones_elegibles = []
-        for cancion in canciones:
-            decision = evaluar_cancion_para_detector(
-                cancion,
-                artista["nombre"],
-                historial_ids=canciones_publicadas,
-                current_year=datetime.now(timezone.utc).year,
+        (
+            canciones_elegibles,
+            canciones_excluidas,
+            canciones_revision_manual,
+        ) = filtrar_canciones_por_politica(
+            canciones,
+            artista["nombre"],
+            historial_ids=canciones_publicadas,
+            current_year=datetime.now(timezone.utc).year,
+        )
+
+        for cancion, decision in canciones_excluidas:
+            print(
+                "  Omitida (fuera del año actual): "
+                f"{cancion.get('titulo')} "
+                f"[{decision['motivo']}]"
             )
-            if decision["decision"] == "excluir":
-                print(
-                    "  Omitida (fuera del año actual): "
-                    f"{cancion.get('titulo')} "
-                    f"[{decision['motivo']}]"
-                )
-                continue
 
-            if decision["decision"] == "revision_manual":
-                log.warning(
-                    "Candidata retenida para revisión manual: artista=%s, "
-                    "cancion=%s, año=%s, motivo=%s",
-                    artista["nombre"],
-                    cancion.get("titulo"),
-                    cancion.get("anio"),
-                    decision["motivo"],
-                )
-                # No se registra como publicada ni entra en el selector
-                # de la fuente nueva; podrá reevaluarse más adelante.
-                continue
-
-            canciones_elegibles.append(cancion)
+        for cancion, decision in canciones_revision_manual:
+            log.warning(
+                "Candidata retenida para revisión manual: artista=%s, "
+                "cancion=%s, año=%s, motivo=%s",
+                artista["nombre"],
+                cancion.get("titulo"),
+                cancion.get("anio"),
+                decision["motivo"],
+            )
+            # No se registra como publicada ni entra en el selector
+            # de la fuente nueva; podrá reevaluarse más adelante.
 
         canciones = preparar_nuevas_fuentes(
             canciones_elegibles,
