@@ -2161,7 +2161,6 @@ def _publicar_con_portada_url(cancion, caption, reply_markup, con_boton, publica
 
 
 def publicar_cancion(
-    ytmusic,
     cancion,
     con_boton=False,
     publication_state=None,
@@ -2948,7 +2947,6 @@ def main():
 
             if cover_step.get("status") != "sent":
                 exito, cover_message_id, error = publicar_cancion(
-                    None,
                     cancion,
                     con_boton=(BOTON_EN_POST or not preview_disponible),
                     publication_state=publication_state,
