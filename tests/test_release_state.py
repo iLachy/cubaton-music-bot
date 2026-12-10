@@ -41,6 +41,7 @@ class ReleaseStateTests(unittest.TestCase):
                 "version": bot.ESTADO_VERSION,
                 "year": datetime.now(timezone.utc).year,
                 "tracks": ["video:abc"],
+                "albums": [],
             }),
             encoding="utf-8",
         )
@@ -53,15 +54,18 @@ class ReleaseStateTests(unittest.TestCase):
             "version": bot.ESTADO_VERSION,
             "year": year,
             "tracks": {"deezer:101", "deezer:202"},
+            "albums": {"123", "456"},
         }
         bot.guardar_estado(state)
 
         loaded = bot.cargar_estado()
         self.assertEqual(loaded["tracks"], {"deezer:101", "deezer:202"})
+        self.assertEqual(loaded["albums"], {"123", "456"})
         saved = json.loads(self.path.read_text(encoding="utf-8"))
         self.assertEqual(saved["version"], 3)
         self.assertEqual(saved["year"], year)
         self.assertEqual(saved["tracks"], ["deezer:101", "deezer:202"])
+        self.assertEqual(saved["albums"], ["123", "456"])
         self.assertNotIn("canciones", saved)
 
     def test_state_write_failure_is_not_silent(self):
@@ -70,6 +74,7 @@ class ReleaseStateTests(unittest.TestCase):
                 bot.guardar_estado({
                     "year": datetime.now(timezone.utc).year,
                     "tracks": {"deezer:303"},
+                    "albums": set(),
                 })
 
 
