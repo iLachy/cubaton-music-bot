@@ -148,10 +148,9 @@ def clave_base_cancion(cancion):
 
 
 def registrar_claves_cancion(canciones_publicadas, cancion):
-    """Registra únicamente el identificador estable de la pista Deezer."""
-    identificador = str(cancion.get("id") or "").strip()
-    if identificador.startswith("deezer:"):
-        canciones_publicadas.add(identificador)
+    """Registra las dos claves de comparación de una canción."""
+    canciones_publicadas.add(clave_cancion(cancion))
+    canciones_publicadas.add(clave_base_cancion(cancion))
 
 
 def clave_cancion(cancion):
@@ -204,7 +203,7 @@ def cargar_estado():
         raise RuntimeError(f"El campo 'tracks' de {STATE_FILE} no es una lista.")
     if any(
         not isinstance(item, str)
-        or not re.fullmatch(r"deezer:\\d+", item)
+        or not re.fullmatch(r"deezer:\d+", item)
         for item in tracks
     ):
         raise RuntimeError(
