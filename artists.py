@@ -1,12 +1,12 @@
 """
 Lista de artistas monitorizados por el Cubaton Music Bot.
 
-Cada artista puede tener:
+Cada artista debe tener:
   - nombre        (obligatorio)
-  - deezer_id     (recomendado, permite detección temprana en Deezer)
-  - channel_id    (canal de YouTube Music)
-  - channel_ids   (varios canales, opcional)
-  - handle        (si se usa @usuario; el bot resuelve el channel_id al arrancar)
+  - deezer_id     (necesario para la detección exclusiva en Deezer)
+
+Los campos channel_id/channel_ids/handle que aún aparecen en registros antiguos
+son metadatos heredados y no participan en la detección ni en el botón inline.
 
 Para añadir un artista nuevo, basta con agregarlo a esta lista.
 """
@@ -186,8 +186,7 @@ ARTISTAS = [
             "UCcr2yCU1UnvRIomc56WxFgA",
         ],
     },
-    # Estos se configuran por @usuario; el bot obtiene su channel_id
-    # al arrancar (ver resolver_handles_artistas).
+    # Estos registros conservan handles heredados; la detección usa deezer_id.
     {
         "nombre": "Anyelazo",
         "deezer_id": "262524691",
