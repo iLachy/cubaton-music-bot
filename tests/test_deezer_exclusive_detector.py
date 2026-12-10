@@ -236,6 +236,24 @@ class DeezerExclusiveDetectorTests(unittest.TestCase):
             )
         fetch_tracks_again.assert_not_called()
 
+    def test_incomplete_resume_requires_current_year_deezer_date(self):
+        self.assertTrue(bot._es_lanzamiento_deezer_del_anio({
+            "fuente": "deezer",
+            "fecha_lanzamiento_deezer": "2026-12-01",
+        }, 2026))
+        self.assertFalse(bot._es_lanzamiento_deezer_del_anio({
+            "fuente": "deezer",
+            "fecha_lanzamiento_deezer": "2025-12-01",
+        }, 2026))
+        self.assertFalse(bot._es_lanzamiento_deezer_del_anio({
+            "fuente": "ytmusic",
+            "fecha_lanzamiento_deezer": "2026-12-01",
+        }, 2026))
+        self.assertFalse(bot._es_lanzamiento_deezer_del_anio({
+            "fuente": "deezer",
+            "fecha_lanzamiento_deezer": "",
+        }, 2026))
+
     def test_missing_deezer_id_does_not_fall_back_to_ytmusic(self):
         with patch.object(bot, "_albumes_deezer") as fetch:
             self.assertEqual(
