@@ -21,10 +21,12 @@ def resumir_cancion(cancion: dict[str, Any], decision: dict[str, Any]) -> dict[s
         "titulo": cancion.get("titulo"),
         "artistas": cancion.get("artistas"),
         "anio": cancion.get("anio"),
+        "fecha_lanzamiento_deezer": cancion.get("fecha_lanzamiento_deezer"),
+        "fuente_fecha": "Deezer release_date",
         "tipo": cancion.get("tipo"),
         "nombre_publicacion": cancion.get("nombre_publicacion"),
         "id": cancion.get("id"),
-        "fuente": cancion.get("fuente", "ytmusic"),
+        "fuente": cancion.get("fuente", "deezer"),
         "decision": decision.get("decision"),
         "motivo": decision.get("motivo"),
         "incluir_tracklist_completo": decision.get("incluir_tracklist_completo", False),
@@ -135,49 +137,14 @@ def auditar_deezer(artista: dict[str, Any], anio: int) -> dict[str, Any]:
 
 
 def ejecutar(anio: int | None = None) -> dict[str, Any]:
+    """Audita exclusivamente Deezer; no consulta YTM ni estado de producción."""
     anio = anio or datetime.now(timezone.utc).year
     artistas = [dict(artista) for artista in ARTISTAS]
-    with contextlib.redirect_stdout(io.StringIO()):
-        artistas_resueltos = bot.resolver_handles_artistas(artistas)
-    resueltos_por_nombre = {artista["nombre"]: artista for artista in artistas_resueltos}
 
     informe_artistas = {}
-    ytmusic = None
-    error_ytm = None
-    if any(a.get("channel_id") or a.get("channel_ids") for a in artistas_resueltos):
-        try:
-            ytmusic = bot.YTMusic()
-        except Exception as error:
-            error_ytm = f"{type(error).__name__}: {error}"
-
-    for original in artistas:
-        nombre = original["nombre"]
-        artista = resueltos_por_nombre.get(nombre, original)
-        ytmusic_resultado: dict[str, Any]
-        canales = artista.get("channel_ids") or ([artista["channel_id"]] if artista.get("channel_id") else [])
-        if not canales:
-            ytmusic_resultado = {"estado": "sin_canal_youtube"}
-        elif ytmusic is None:
-            ytmusic_resultado = {"estado": "error_inicio", "detalle": error_ytm or "YTMusic no disponible"}
-        else:
-            captura = io.StringIO()
-            try:
-                with contextlib.redirect_stdout(captura):
-                    catalogo = bot.obtener_lanzamientos_artista(ytmusic, artista)
-                ytmusic_resultado = {
-                    "estado": "ok",
-                    **clasificar_canciones(catalogo or [], nombre, anio),
-                    "diagnosticos": [
-                        linea.strip() for linea in captura.getvalue().splitlines()
-                        if linea.strip().startswith(("AVISO:", "ERROR"))
-                    ][:30],
-                }
-            except Exception as error:
-                ytmusic_resultado = {
-                    "estado": "error",
-                    "detalle": f"{type(error).__name__}: {error}",
-                }
-
+    resumen = Counter()
+    for artista in artistas:
+        nombre = artista["nombre"]
         try:
             deezer_resultado = auditar_deezer(artista, anio)
         except Exception as error:
@@ -186,24 +153,24 @@ def ejecutar(anio: int | None = None) -> dict[str, Any]:
                 "detalle": f"{type(error).__name__}: {error}",
             }
 
-        informe_artistas[nombre] = {
-            "ytmusic": ytmusic_resultado,
-            "deezer": deezer_resultado,
-        }
-
-    resumen = Counter()
-    for datos in informe_artistas.values():
-        for fuente in ("ytmusic", "deezer"):
-            resultado = datos[fuente]
-            for decision, cantidad in (resultado.get("conteos") or resultado.get("pistas", {}).get("conteos") or {}).items():
-                resumen[f"{fuente}_{decision}"] += cantidad
+        informe_artistas[nombre] = {"deezer": deezer_resultado}
+        conteos = (
+            deezer_resultado.get("pistas", {}).get("conteos")
+            or {"incluir": 0, "excluir": 0, "revision_manual": 0}
+        )
+        for decision, cantidad in conteos.items():
+            resumen[f"deezer_{decision}"] += cantidad
+        for decision, cantidad in (deezer_resultado.get("albumes") or {}).items():
+            resumen[f"deezer_albumes_{decision}"] += cantidad
 
     return {
         "modo": "auditoria_real_solo_lectura",
+        "fuente_deteccion": "Deezer exclusivamente",
+        "fuente_fecha_lanzamiento": "Deezer release_date exclusivamente",
         "fecha_utc": datetime.now(timezone.utc).isoformat(),
         "anio_evaluado": anio,
         "artistas_configurados": len(artistas),
-        "artistas_resueltos": len(artistas_resueltos),
+        "artistas_con_deezer_id": sum(bool(a.get("deezer_id")) for a in artistas),
         "resumen": dict(resumen),
         "artistas": informe_artistas,
         "garantias": {
@@ -213,6 +180,7 @@ def ejecutar(anio: int | None = None) -> dict[str, Any]:
             "estado_produccion_escrito": False,
             "configuracion_modificada": False,
             "busqueda_deezer_produccion_activada": False,
+            "ytmusic_usado_para_deteccion": False,
             "historial_usado": "ninguno; deduplicación local temporal por ID",
             "resolucion_de_previews": False,
         },
