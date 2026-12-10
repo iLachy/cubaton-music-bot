@@ -22,15 +22,21 @@ class DeezerExclusiveDetectorTests(unittest.TestCase):
             "fuente": "deezer",
         }
         history = set()
+        processed_albums = set()
 
         with (
             patch.object(bot, "_albumes_deezer", return_value=albums),
             patch.object(bot, "_canciones_de_album_deezer", return_value=[track]) as fetch_tracks,
         ):
-            candidates = bot.buscar_lanzamientos_deezer(artist, history)
+            candidates = bot.buscar_lanzamientos_deezer(
+                artist, history, albumes_procesados=processed_albums
+            )
 
         self.assertEqual([item["id"] for item in candidates], ["deezer:101"])
         self.assertEqual(history, set())
+        self.assertEqual(processed_albums, set())
+        self.assertEqual(candidates[0]["_deezer_album_id"], "1")
+        self.assertEqual(candidates[0]["_deezer_album_track_ids"], ["deezer:101"])
         fetch_tracks.assert_called_once()
 
     def test_explicit_baseline_records_existing_deezer_track_identities(self):
@@ -46,6 +52,7 @@ class DeezerExclusiveDetectorTests(unittest.TestCase):
             "artista_monitorizado": "Artista",
         }
         history = set()
+        processed_albums = set()
 
         with (
             patch.object(bot, "_albumes_deezer", return_value=albums),
@@ -55,10 +62,12 @@ class DeezerExclusiveDetectorTests(unittest.TestCase):
                 artist,
                 history,
                 crear_base=True,
+                albumes_procesados=processed_albums,
             )
 
         self.assertEqual(candidates, [])
         self.assertEqual(history, {"deezer:101"})
+        self.assertEqual(processed_albums, {"1"})
         fetch_tracks.assert_called_once()
 
     def test_only_deezer_release_date_controls_year_eligibility(self):
@@ -190,6 +199,42 @@ class DeezerExclusiveDetectorTests(unittest.TestCase):
                 ("deezer:403", "Cultura freestyle - Remix"),
             ],
         )
+
+    def test_processed_album_is_skipped_after_all_its_tracks_are_registered(self):
+        artist = {"nombre": "Artista", "deezer_id": "123"}
+        albums = [
+            {"id": 50, "title": "Single ya procesado", "release_date": "2026-08-01", "record_type": "single"},
+        ]
+        track = {
+            "id": "deezer:501", "titulo": "Tema", "artistas": "Artista",
+            "artista_monitorizado": "Artista", "anio": "2026", "fuente": "deezer",
+        }
+        history = {"deezer:501"}
+        processed_albums = set()
+
+        with (
+            patch.object(bot, "_albumes_deezer", return_value=albums),
+            patch.object(bot, "_canciones_de_album_deezer", return_value=[track]) as fetch_tracks,
+        ):
+            candidates = bot.buscar_lanzamientos_deezer(
+                artist, history, albumes_procesados=processed_albums
+            )
+
+        self.assertEqual(candidates, [])
+        self.assertEqual(processed_albums, {"50"})
+        fetch_tracks.assert_called_once()
+
+        with (
+            patch.object(bot, "_albumes_deezer", return_value=albums),
+            patch.object(bot, "_canciones_de_album_deezer") as fetch_tracks_again,
+        ):
+            self.assertEqual(
+                bot.buscar_lanzamientos_deezer(
+                    artist, history, albumes_procesados=processed_albums
+                ),
+                [],
+            )
+        fetch_tracks_again.assert_not_called()
 
     def test_missing_deezer_id_does_not_fall_back_to_ytmusic(self):
         with patch.object(bot, "_albumes_deezer") as fetch:
