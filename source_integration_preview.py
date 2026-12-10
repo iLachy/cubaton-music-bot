@@ -219,10 +219,24 @@ def seleccionar_artistas(artistas: list[dict[str, Any]], nombre: str | None = No
         raise ValueError(f"Artista no configurado: {nombre}. Disponibles: {disponibles}")
     return seleccionados
 
-def ejecutar(limite_resolver: int = 40, artista_nombre: str | None = None, anio: int | None = None) -> dict[str, Any]:
+def cargar_historial_anual(ruta: Path, anio: int) -> set[str]:
+    """Lee solo el estado anual versionado; nunca lo modifica."""
+    datos = json.loads(ruta.read_text(encoding="utf-8"))
+    if datos.get("version") != 3:
+        raise ValueError("Versión de state/releases.json no compatible; auditoría cancelada.")
+    if datos.get("year") != anio:
+        raise ValueError(f"El estado anual corresponde a {datos.get('year')}, no a {anio}; auditoría cancelada.")
+    pistas = datos.get("tracks")
+    if not isinstance(pistas, list) or any(not isinstance(x, str) or not x.strip() for x in pistas):
+        raise ValueError("La lista tracks del estado anual es inválida; auditoría cancelada.")
+    return {x.strip() for x in pistas}
+
+def ejecutar(limite_resolver: int = 40, artista_nombre: str | None = None, anio: int | None = None, state_path: Path | None = None) -> dict[str, Any]:
     """Audita el enlace inline: candidatos Deezer y resolución YTM como prioridad."""
     anio = anio or datetime.now(timezone.utc).year
     originales = seleccionar_artistas(ARTISTAS, artista_nombre)
+    state_path = state_path or (Path(__file__).resolve().parent / "state" / "releases.json")
+    ids_historial = cargar_historial_anual(state_path, anio)
     deezer_por_artista: dict[str, list[dict[str, Any]]] = defaultdict(list)
     estado_deezer: dict[str, dict[str, Any]] = {}
     historial_temporal: set[str] = set()
@@ -281,8 +295,11 @@ def ejecutar(limite_resolver: int = 40, artista_nombre: str | None = None, anio:
         for cancion in grupo
     ]
     resumen_global_deezer = resumir_catalogo_global(canciones_deezer)
+    ya_registradas = [c for c in canciones_deezer if str(c.get("id") or "").strip() in ids_historial]
+    candidatas_nuevas = [c for c in canciones_deezer if str(c.get("id") or "").strip() and str(c.get("id")).strip() not in ids_historial]
+    sin_id = [c for c in canciones_deezer if not str(c.get("id") or "").strip()]
     muestra = seleccionar_muestra_resolver(
-        canciones_deezer,
+        candidatas_nuevas,
         max(0, limite_resolver),
     )
 
@@ -317,11 +334,14 @@ def ejecutar(limite_resolver: int = 40, artista_nombre: str | None = None, anio:
             "fuente_deteccion": "Deezer exclusivamente",
             "fuente_fecha": "Deezer release_date exclusivamente",
             "boton_inline": "YouTube Music primero si la coincidencia es fiable; Deezer como respaldo",
-            "historial": "set temporal en memoria; nunca se lee ni guarda state/releases.json",
+            "historial": "state/releases.json v3 leído en solo lectura; IDs existentes excluidos de novedades",
             "telegram": "no se llama a Telegram ni a funciones de publicación",
         },
         "resumen": {
             "deezer_canciones_anio_actual": len(canciones_deezer),
+            "deezer_ya_registradas": len(ya_registradas),
+            "deezer_candidatas_nuevas": len(candidatas_nuevas),
+            "deezer_sin_id_revision_manual": len(sin_id),
             "deezer_pistas_unicas_por_id": resumen_global_deezer["pistas_unicas_por_id"],
             "deezer_asociaciones_duplicadas_por_id": resumen_global_deezer["asociaciones_duplicadas_por_id"],
             "deezer_ids_compartidos_entre_artistas": resumen_global_deezer["ids_compartidos_entre_artistas"],
@@ -330,6 +350,7 @@ def ejecutar(limite_resolver: int = 40, artista_nombre: str | None = None, anio:
             "estados_deezer": dict(Counter(x["estado"] for x in estado_deezer.values())),
         },
         "catalogos_globales": {"deezer": resumen_global_deezer},
+        "comparacion_historial": {"estado_anual": str(state_path), "version_estado": 3, "anio_estado": anio, "ids_historial": len(ids_historial), "ids_ya_registrados_en_catalogo": sorted({str(c.get("id")) for c in ya_registradas}), "candidatas_nuevas": [_resumen_cancion(c) for c in candidatas_nuevas], "canciones_sin_id_revision_manual": [_resumen_cancion(c) for c in sin_id]},
         "artistas": {
             nombre: {"deezer": estado_deezer.get(nombre)}
             for nombre in [a["nombre"] for a in originales]
@@ -340,7 +361,8 @@ def ejecutar(limite_resolver: int = 40, artista_nombre: str | None = None, anio:
         "resoluciones_ytmusic": pruebas_resolver,
         "garantias": {
             "telegram_contactado": False,
-            "estado_leido": False,
+            "estado_leido": True,
+            "estado_leido_solo_lectura": True,
             "estado_escrito": False,
             "configuracion_produccion_modificada": False,
             "busqueda_deezer_produccion_activada": False,
@@ -381,12 +403,14 @@ def main() -> None:
     print(f"Año auditado: {informe['anio_comparado']}")
     print(f"Artistas auditados: {informe['artistas_auditados']}")
     print(f"Canciones detectadas en Deezer: {informe['resumen']['deezer_canciones_anio_actual']}")
+    print(f"Ya registradas: {informe['resumen']['deezer_ya_registradas']}")
+    print(f"Candidatas nuevas: {informe['resumen']['deezer_candidatas_nuevas']}")
     print(f"Candidatas probadas para botón inline: {informe['resumen']['muestra_resolver_intentada']}")
     print(f"Resoluciones YTM/Deezer: {json.dumps(informe['resumen']['resoluciones'], ensure_ascii=False)}")
     print("\nINFORME_JSON_BEGIN")
     print(contenido)
     print("INFORME_JSON_END")
-    print("\nTelegram no contactado; estado no leído ni modificado.")
+    print("\nTelegram no contactado; estado anual solo leído, nunca modificado.")
 
 
 if __name__ == "__main__":
