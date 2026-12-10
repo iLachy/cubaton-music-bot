@@ -52,7 +52,7 @@ jobs:
         run: |
           set -o pipefail
           python source_integration_preview.py \
-            --artist "$ARTIST" --year 2026 \
+            --artist "$ARTIST" \
             --max-resolver-candidates "$MAX_RESOLVER_CANDIDATES" \
             --output source-integration-report.json | tee "$GITHUB_STEP_SUMMARY"
 
