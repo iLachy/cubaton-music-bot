@@ -1,6 +1,6 @@
-"""Adaptador aislado entre el esquema de bot.py y la política de candidatos.
+"""Adaptador puro entre el esquema de bot.py y la política de candidatos.
 
-No consulta servicios, no lee/escribe estado y no está conectado al bot.
+No consulta servicios ni lee/escribe estado; exige fecha de Deezer.
 """
 import re
 
