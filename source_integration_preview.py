@@ -64,12 +64,14 @@ def _resumen_cancion(cancion: dict[str, Any]) -> dict[str, Any]:
         "titulo": cancion.get("titulo"),
         "artistas": cancion.get("artistas"),
         "anio": cancion.get("anio"),
+        "fecha_lanzamiento_deezer": cancion.get("fecha_lanzamiento_deezer"),
+        "fuente_fecha": "Deezer release_date",
         "tipo": cancion.get("tipo"),
         "nombre_publicacion": cancion.get("nombre_publicacion"),
         "id": cancion.get("id"),
         "youtube_url": cancion.get("youtube_url"),
-        "deezer_url": cancion.get("boton_url") or cancion.get("deezer_url"),
-        "fuente": cancion.get("fuente", "ytmusic"),
+        "deezer_url": cancion.get("deezer_url") or cancion.get("boton_url"),
+        "fuente": cancion.get("fuente", "deezer"),
     }
 
 
@@ -374,19 +376,12 @@ def main() -> None:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(contenido + "\n", encoding="utf-8")
 
-    print("AUDITORÍA CONJUNTA DE FUENTES — SOLO LECTURA")
-    print(f"Año comparado: {informe['anio_comparado']}")
+    print("AUDITORÍA DEL BOTÓN INLINE — SOLO LECTURA")
+    print(f"Año auditado: {informe['anio_comparado']}")
     print(f"Artistas auditados: {informe['artistas_auditados']}")
-    for clave, etiqueta in (
-        ("ytmusic_canciones_anio_actual", "YouTube Music"),
-        ("deezer_canciones_anio_actual", "Deezer"),
-        ("coincidencias_entre_fuentes", "Coincidencias entre fuentes"),
-        ("canciones_solo_deezer", "Solo Deezer"),
-        ("muestra_resolver_intentada", "Resolver probado"),
-    ):
-        print(f"{etiqueta}: {informe['resumen'][clave]}")
-    print(f"Solo YouTube Music: {informe['resumen']['canciones_solo_ytmusic']}")
-    print(f"Resoluciones: {json.dumps(informe['resumen']['resoluciones'], ensure_ascii=False)}")
+    print(f"Canciones detectadas en Deezer: {informe['resumen']['deezer_canciones_anio_actual']}")
+    print(f"Candidatas probadas para botón inline: {informe['resumen']['muestra_resolver_intentada']}")
+    print(f"Resoluciones YTM/Deezer: {json.dumps(informe['resumen']['resoluciones'], ensure_ascii=False)}")
     print("\nINFORME_JSON_BEGIN")
     print(contenido)
     print("INFORME_JSON_END")
