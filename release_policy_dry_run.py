@@ -199,7 +199,7 @@ def main() -> None:
     print("AUDITORÍA DE POLÍTICA ANUAL — SOLO LECTURA")
     print(f"Año evaluado: {informe['anio_evaluado']}")
     print(f"Artistas configurados: {informe['artistas_configurados']}")
-    print(f"Artistas resueltos: {informe['artistas_resueltos']}")
+    print(f"Artistas con Deezer ID: {informe['artistas_con_deezer_id']}")
     for clave, valor in sorted(informe["resumen"].items()):
         print(f"{clave}: {valor}")
     print(f"Informe JSON: {args.output}")
