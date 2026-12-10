@@ -14,6 +14,36 @@ from source_integration_preview import (
 
 
 class SourceIntegrationPreviewTests(unittest.TestCase):
+    def test_loads_annual_history_and_rejects_wrong_year(self):
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from source_integration_preview import cargar_historial_anual
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "releases.json"
+            path.write_text(json.dumps({"version": 3, "year": 2026, "tracks": ["deezer:1", "deezer:2"], "albums": []}), encoding="utf-8")
+            self.assertEqual(cargar_historial_anual(path, 2026), {"deezer:1", "deezer:2"})
+            with self.assertRaisesRegex(ValueError, "corresponde a 2026"):
+                cargar_historial_anual(path, 2027)
+
+    def test_audit_separates_registered_tracks_from_new_candidates(self):
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from source_integration_preview import ejecutar
+        artist = {"nombre": "Artista Uno", "deezer_id": "123"}
+        songs = [{"id": "deezer:old", "titulo": "Ya publicada", "artista_monitorizado": "Artista Uno", "anio": "2026", "fecha_lanzamiento_deezer": "2026-01-01", "fuente": "deezer"}, {"id": "deezer:new", "titulo": "Nueva", "artista_monitorizado": "Artista Uno", "anio": "2026", "fecha_lanzamiento_deezer": "2026-12-01", "fuente": "deezer"}]
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "releases.json"
+            path.write_text(json.dumps({"version": 3, "year": 2026, "tracks": ["deezer:old"], "albums": []}), encoding="utf-8")
+            with patch("source_integration_preview.ARTISTAS", [artist]), patch("bot.buscar_lanzamientos_deezer", return_value=songs), patch("source_integration_preview.resolver_enlace_ytmusic", side_effect=lambda song: {**song, "resolucion_ytmusic": "sin_coincidencia"}):
+                report = ejecutar(10, None, 2026, path)
+        self.assertEqual(report["resumen"]["deezer_ya_registradas"], 1)
+        self.assertEqual(report["resumen"]["deezer_candidatas_nuevas"], 1)
+        self.assertEqual(report["comparacion_historial"]["candidatas_nuevas"][0]["id"], "deezer:new")
+        self.assertEqual(report["resumen"]["muestra_resolver_intentada"], 1)
+        self.assertTrue(report["garantias"]["estado_leido_solo_lectura"])
+
     def test_deezer_diagnostics_keep_http_json_and_api_errors(self):
         output = "\n".join([
             "  Deezer: error HTTP consultando /artist/268432602/albums: Timeout",
