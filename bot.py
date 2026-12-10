@@ -2329,10 +2329,13 @@ def _canciones_de_album_deezer(
     album_id,
     resumen,
     canciones_publicadas,
+    incluir_publicadas=False,
 ):
     """
     Convierte un álbum/EP/single de Deezer en canciones publicables.
     Solo incluye pistas donde participa el artista. Devuelve None si falla.
+    Cuando incluir_publicadas=True, también devuelve IDs históricos para que
+    el primer registro del perfil siga siendo la autoridad al deduplicar títulos.
     """
     detalle = _deezer_get(f"/album/{album_id}")
     if not isinstance(detalle, dict):
@@ -2365,7 +2368,7 @@ def _canciones_de_album_deezer(
         if not track_id:
             continue
         cancion_id = f"deezer:{track_id}"
-        if cancion_id in canciones_publicadas:
+        if cancion_id in canciones_publicadas and not incluir_publicadas:
             continue
 
         detalle_pista = _deezer_get(f"/track/{track_id}")
@@ -2513,6 +2516,7 @@ def buscar_lanzamientos_deezer(artista, canciones_publicadas, crear_base=False):
                     album_id,
                     album,
                     canciones_publicadas,
+                    incluir_publicadas=True,
                 )
                 if canciones_album is None:
                     continue
@@ -2551,6 +2555,7 @@ def buscar_lanzamientos_deezer(artista, canciones_publicadas, crear_base=False):
             album_id,
             album,
             canciones_publicadas,
+            incluir_publicadas=True,
         )
         if canciones_album is None:
             continue
@@ -2561,7 +2566,11 @@ def buscar_lanzamientos_deezer(artista, canciones_publicadas, crear_base=False):
                 titulos_perfil_vistos,
                 ids_perfil_vistos,
             )
-            candidatas.extend(canciones_album)
+            candidatas.extend(
+                cancion
+                for cancion in canciones_album
+                if cancion["id"] not in canciones_publicadas
+            )
         else:
             canciones_publicadas.add(marca_album)
             canciones_publicadas.add(marca_procesado)
