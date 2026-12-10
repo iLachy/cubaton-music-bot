@@ -2246,65 +2246,33 @@ def publicar_cancion(
     publication_state=None,
     song_key=None,
 ):
-    """
-    Publica una canción.
-
-    Formato:
-
-    🎤 Artistas
-    🎵 Título
-    📀 Nombre del EP/Álbum o Single
-    🗓 2026
-
-    @Cubaton_Music
-    """
-
-    titulo = escapar(
-        cancion["titulo"]
-    )
-
-    artistas = escapar(
-        cancion["artistas"]
-    )
-
-    nombre_publicacion = escapar(
-        cancion[
-            "nombre_publicacion"
-        ]
-    )
-
-    anio = escapar(
-        cancion["anio"]
-    )
-
-    # ========================================================
-    # FORMATO EXACTO DE PUBLICACIÓN
-    # ========================================================
+    """Publica una canción usando la portada Deezer y el botón ya resuelto."""
+    titulo = escapar(cancion["titulo"])
+    artistas = escapar(cancion["artistas"])
+    nombre_publicacion = escapar(cancion["nombre_publicacion"])
+    anio = escapar(cancion["anio"])
 
     caption = (
-        f"🎤 <b>{artistas}</b>\n"
-        f"<blockquote>🎵 <b>{titulo}</b></blockquote>\n"
-        f"📀 <i>{nombre_publicacion}</i>\n"
-        f"🗓 {anio}\n"
-        f"\n"
+        f"🎤 <b>{artistas}</b>\\n"
+        f"<blockquote>🎵 <b>{titulo}</b></blockquote>\\n"
+        f"📀 <i>{nombre_publicacion}</i>\\n"
+        f"🗓 {anio}\\n"
+        f"\\n"
         f"<b>@Cubaton_Music</b>"
     )
-
-    # ========================================================
-    # BOTÓN
-    # ========================================================
-
     reply_markup = _boton_cancion(cancion)
 
-    # ========================================================
-    # PORTADA DE YOUTUBE MUSIC MEDIANTE EL ALBUM ID
-    # ========================================================
+    portada_url = cancion.get("portada_url")
+    if portada_url:
+        return _publicar_con_portada_url(
+            cancion,
+            caption,
+            reply_markup,
+            con_boton,
+            publication_state,
+            song_key,
+        )
 
-    video_id = cancion[
-        "video_id"
-    ]
-
-    # La portada de una canción detectada debe proceder de Deezer.
     # YouTube Music se reserva exclusivamente para resolver el botón inline.
     if PUBLICAR_SIN_PORTADA_SI_FALLA:
         print("AVISO: no hay portada Deezer utilizable; se publica sin portada.")
@@ -2321,65 +2289,6 @@ def publicar_cancion(
         "YouTube Music no se consulta para obtener imágenes.",
     )
 
-    # ========================================================
-    # ENVIAR A TELEGRAM
-    # ========================================================
-
-    publication_state.mark_sending(song_key, "cover")
-    try:
-        respuesta = requests.post(
-            f"{TELEGRAM_API}/sendPhoto",
-            data={
-                "chat_id": TELEGRAM_CHAT_ID,
-                "caption": caption,
-                "parse_mode": "HTML",
-                **(
-                    {
-                        "reply_markup": json.dumps(
-                            reply_markup,
-                            ensure_ascii=False,
-                        )
-                    }
-                    if con_boton
-                    else {}
-                ),
-            },
-            files={
-                "photo": (
-                    f"{video_id}.jpg",
-                    buffer,
-                    "image/jpeg",
-                )
-            },
-            timeout=60,
-        )
-
-        if not respuesta.ok:
-            detalle = respuesta.text
-            if respuesta.status_code >= 500:
-                publication_state.mark_unknown(song_key, "cover", detalle)
-            else:
-                publication_state.mark_failed(song_key, "cover", detalle)
-            return False, None, detalle
-
-        datos = respuesta.json()
-        if not datos.get("ok"):
-            detalle = str(datos)
-            publication_state.mark_failed(song_key, "cover", detalle)
-            return False, None, detalle
-
-        message_id = int(datos.get("result", {}).get("message_id"))
-        publication_state.mark_sent(song_key, "cover", message_id)
-        return True, message_id, None
-
-    except Exception as error:
-        publication_state.mark_unknown(song_key, "cover", str(error))
-        return False, None, str(error)
-
-
-# ============================================================
-# CREAR LÍNEA BASE
-# ============================================================
 
 def crear_linea_base():
     """
