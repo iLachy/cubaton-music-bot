@@ -11,6 +11,8 @@ class ReleasePolicyDryRunTests(unittest.TestCase):
             "titulo": "Canción de prueba",
             "artistas": "Artista de prueba",
             "anio": "2026",
+            "fecha_lanzamiento_deezer": "2026-01-01",
+            "fuente": "deezer",
             "tipo": "Single",
             "artista_monitorizado": "Artista de prueba",
         }
@@ -23,13 +25,13 @@ class ReleasePolicyDryRunTests(unittest.TestCase):
 
     def test_old_release_is_excluded(self):
         result = audit.clasificar_canciones(
-            [self.song(anio="2025")], "Artista de prueba", 2026
+            [self.song(anio="2025", fecha_lanzamiento_deezer="2025-01-01")], "Artista de prueba", 2026
         )
         self.assertEqual(result["conteos"]["excluir"], 1)
 
     def test_unknown_year_is_manual_review(self):
         result = audit.clasificar_canciones(
-            [self.song(anio="")], "Artista de prueba", 2026
+            [self.song(anio="", fecha_lanzamiento_deezer="")], "Artista de prueba", 2026
         )
         self.assertEqual(result["conteos"]["revision_manual"], 1)
 
@@ -41,7 +43,7 @@ class ReleasePolicyDryRunTests(unittest.TestCase):
 
     def test_album_uses_release_year_not_track_original_year(self):
         result = audit.clasificar_canciones(
-            [self.song(anio="2026", tipo="Album", fecha_pista_original="2021")],
+            [self.song(anio="2026", fecha_lanzamiento_deezer="2026-04-01", tipo="Album", fecha_pista_original="2021")],
             "Artista de prueba",
             2026,
         )
