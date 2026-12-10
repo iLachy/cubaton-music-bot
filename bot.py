@@ -2860,10 +2860,10 @@ def buscar_lanzamientos_deezer(artista, canciones_publicadas, crear_base=False):
     """
     Fuente exclusiva de detección: catálogo de lanzamientos de Deezer.
 
-    La fecha de release_date del álbum Deezer gobierna la elegibilidad.
-    En una migración desde el historial anterior, los álbumes de años previos
-    se marcan como históricos y los álbumes del año vigente se inspeccionan
-    para no perder lanzamientos recientes.
+    La fecha release_date del álbum Deezer gobierna la elegibilidad. En una
+    migración desde el historial anterior, los álbumes del año vigente se
+    inspeccionan incluso si un marcador de álbum antiguo ya existe: los IDs y
+    claves de canciones publicadas evitan repetir lo que ya se envió.
     """
     deezer_id = str(artista.get("deezer_id") or "").strip()
     if not deezer_id:
@@ -2887,9 +2887,6 @@ def buscar_lanzamientos_deezer(artista, canciones_publicadas, crear_base=False):
             continue
 
         marca_album = f"deezer:album:{album['id']}"
-        if marca_album in canciones_publicadas:
-            continue
-
         try:
             fecha = datetime.strptime(
                 str(album.get("release_date") or "")[:10],
@@ -2903,8 +2900,20 @@ def buscar_lanzamientos_deezer(artista, canciones_publicadas, crear_base=False):
             continue
 
         if crear_base:
-            # Una línea base explícita no publica ningún lanzamiento anterior
-            # a su creación, incluso si se lanzó durante el año vigente.
+            if marca_album in canciones_publicadas:
+                continue
+            canciones_album = _canciones_de_album_deezer(
+                nombre,
+                deezer_id,
+                album["id"],
+                album,
+                canciones_publicadas,
+            )
+            if canciones_album is None:
+                continue
+            for cancion in canciones_album:
+                canciones_publicadas.add(cancion["id"])
+                registrar_claves_cancion(canciones_publicadas, cancion)
             canciones_publicadas.add(marca_album)
             registrados += 1
             continue
@@ -2915,12 +2924,13 @@ def buscar_lanzamientos_deezer(artista, canciones_publicadas, crear_base=False):
 
         if fecha.year < hoy.year:
             canciones_publicadas.add(marca_album)
-            registrados += 1
             continue
 
         if fecha.year > hoy.year:
             continue
 
+        # No se omite por marca_album aquí: versiones anteriores del detector
+        # pudieron marcar el álbum sin registrar las pistas individualmente.
         canciones_album = _canciones_de_album_deezer(
             nombre,
             deezer_id,
@@ -2937,24 +2947,23 @@ def buscar_lanzamientos_deezer(artista, canciones_publicadas, crear_base=False):
         else:
             canciones_publicadas.add(marca_album)
 
-    # Marcar la primera lectura solo después de obtener correctamente el catálogo.
     canciones_publicadas.add(marca_base)
 
     if crear_base:
         print(
             f"  Deezer: línea base de {nombre}, "
-            f"{registrados} lanzamiento(s) histórico(s)."
+            f"{registrados} lanzamiento(s) y sus pistas registrados."
         )
     elif primera_pasada:
         print(
             f"  Deezer: migración de historial para {nombre}; "
-            f"{registrados} álbum(es) anterior(es) registrados y "
             f"{len(candidatas)} canción(es) del año vigente evaluadas."
         )
     elif candidatas:
         print(f"  Deezer: {len(candidatas)} canción(es) candidata(s) para {nombre}.")
 
     return candidatas
+
 
 def resolver_handle_a_channel_id(handle):
     """
