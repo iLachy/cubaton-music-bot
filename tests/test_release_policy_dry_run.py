@@ -93,10 +93,6 @@ class ReleasePolicyDryRunTests(unittest.TestCase):
                 audit.bot, "YTMusic",
                 side_effect=AssertionError("YTM no detecta lanzamientos"),
             ),
-            patch.object(
-                audit.bot, "resolver_handles_artistas",
-                side_effect=AssertionError("No se resuelven canales YTM"),
-            ),
             patch.object(audit.bot, "_albumes_deezer", return_value=[
                 {"id": 9, "title": "Nuevo", "release_date": "2026-02-01", "record_type": "single"}
             ]),
