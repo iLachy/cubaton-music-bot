@@ -2422,6 +2422,29 @@ def _canciones_de_album_deezer(
     return resultado
 
 
+def _deduplicar_pistas_del_perfil_deezer(canciones, titulos_vistos, ids_vistos):
+    """
+    Conserva la primera pista de cada título dentro del catálogo del perfil
+    Deezer del artista monitorizado.
+
+    El orden procede de /artist/{id}/albums; sus tracklists son la fuente de
+    los IDs válidos. Los títulos con sufijos explícitos (Remix, Live, Acoustic,
+    etc.) siguen siendo claves distintas y no se colapsan entre sí.
+    """
+    resultado = []
+    for cancion in canciones or []:
+        track_id = str(cancion.get("id") or "").strip()
+        titulo = normalizar_titulo_album(cancion.get("titulo"))
+        if not track_id or not titulo:
+            continue
+        if track_id in ids_vistos or titulo in titulos_vistos:
+            continue
+        ids_vistos.add(track_id)
+        titulos_vistos.add(titulo)
+        resultado.append(cancion)
+    return resultado
+
+
 def buscar_lanzamientos_deezer(artista, canciones_publicadas, crear_base=False):
     """
     Fuente exclusiva de detección: catálogo de lanzamientos de Deezer.
@@ -2446,6 +2469,8 @@ def buscar_lanzamientos_deezer(artista, canciones_publicadas, crear_base=False):
     hoy = datetime.now(timezone.utc).date()
     candidatas = []
     registrados = 0
+    titulos_perfil_vistos = set()
+    ids_perfil_vistos = set()
 
     for album in albumes:
         if not isinstance(album, dict) or not album.get("id"):
@@ -2491,6 +2516,11 @@ def buscar_lanzamientos_deezer(artista, canciones_publicadas, crear_base=False):
                 )
                 if canciones_album is None:
                     continue
+                canciones_album = _deduplicar_pistas_del_perfil_deezer(
+                    canciones_album,
+                    titulos_perfil_vistos,
+                    ids_perfil_vistos,
+                )
                 for cancion in canciones_album:
                     canciones_publicadas.add(cancion["id"])
                     registrar_claves_cancion(canciones_publicadas, cancion)
@@ -2526,6 +2556,11 @@ def buscar_lanzamientos_deezer(artista, canciones_publicadas, crear_base=False):
             continue
 
         if canciones_album:
+            canciones_album = _deduplicar_pistas_del_perfil_deezer(
+                canciones_album,
+                titulos_perfil_vistos,
+                ids_perfil_vistos,
+            )
             candidatas.extend(canciones_album)
         else:
             canciones_publicadas.add(marca_album)
