@@ -21,7 +21,7 @@ class DeezerExclusiveDetectorTests(unittest.TestCase):
             "tipo": "Single",
             "fuente": "deezer",
         }
-        history = {"base:deezer:123", "deezer:album:1"}
+        history = set()
 
         with (
             patch.object(bot, "_albumes_deezer", return_value=albums),
@@ -30,9 +30,7 @@ class DeezerExclusiveDetectorTests(unittest.TestCase):
             candidates = bot.buscar_lanzamientos_deezer(artist, history)
 
         self.assertEqual([item["id"] for item in candidates], ["deezer:101"])
-        self.assertIn("deezer:album:2", history)
-        self.assertNotIn("deezer:album:3", history)
-        self.assertIn("base:deezer:123", history)
+        self.assertEqual(history, set())
         fetch_tracks.assert_called_once()
 
     def test_explicit_baseline_records_existing_deezer_track_identities(self):
@@ -60,11 +58,7 @@ class DeezerExclusiveDetectorTests(unittest.TestCase):
             )
 
         self.assertEqual(candidates, [])
-        self.assertIn("deezer:album:1", history)
-        self.assertIn("deezer:baseline:album:1", history)
-        self.assertIn("deezer:album:2", history)
-        self.assertIn("deezer:101", history)
-        self.assertIn("base:deezer:123", history)
+        self.assertEqual(history, {"deezer:101"})
         fetch_tracks.assert_called_once()
 
     def test_only_deezer_release_date_controls_year_eligibility(self):
@@ -85,7 +79,7 @@ class DeezerExclusiveDetectorTests(unittest.TestCase):
                 "record_type": "single",
             },
         ]
-        history = {"base:deezer:123"}
+        history = set()
         track = {
             "id": "deezer:111",
             "titulo": "Tema actual",
@@ -104,7 +98,7 @@ class DeezerExclusiveDetectorTests(unittest.TestCase):
 
         self.assertEqual([song["id"] for song in candidates], ["deezer:111"])
         self.assertEqual(fetch_tracks.call_count, 1)
-        self.assertIn("deezer:album:10", history)
+        self.assertEqual(history, set())
 
     def test_artist_profile_track_id_wins_for_same_title_and_versions_remain(self):
         artist = {"nombre": "Artista", "deezer_id": "123"}
@@ -119,7 +113,7 @@ class DeezerExclusiveDetectorTests(unittest.TestCase):
         }
         duplicate = {**first, "id": "deezer:202"}
         remix = {**first, "id": "deezer:203", "titulo": "Tema (Remix)"}
-        history = {"base:deezer:123"}
+        history = set()
 
         with (
             patch.object(bot, "_albumes_deezer", return_value=albums),
@@ -147,7 +141,7 @@ class DeezerExclusiveDetectorTests(unittest.TestCase):
             "artista_monitorizado": "Artista", "anio": "2026", "fuente": "deezer",
         }
         duplicate = {**first, "id": "deezer:302"}
-        history = {"base:deezer:123", "deezer:301"}
+        history = {"deezer:301"}
 
         with (
             patch.object(bot, "_albumes_deezer", return_value=albums),
