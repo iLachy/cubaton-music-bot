@@ -83,7 +83,7 @@ class BaselinePreviewTests(unittest.TestCase):
             patch.object(baseline_preview, "ARTISTAS", [{"nombre": "Dj Honda"}]),
             patch.object(baseline_preview.bot, "_albumes_deezer",
                          side_effect=AssertionError("No hay Deezer ID")),
-            patch.object(baseline_preview.bot, "YTMusic",
+            patch.object(baseline_preview.bot, "obtener_lanzamientos_artista",
                          side_effect=AssertionError("YTM no es detector")),
         ):
             output = io.StringIO()
