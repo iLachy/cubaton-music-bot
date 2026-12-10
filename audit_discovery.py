@@ -17,6 +17,7 @@ def ejecutar_auditoria():
     detectadas = set()
     candidatas = []
     errores = 0
+    revision_manual = []
     total_tracks = 0
 
     print("=" * 76)
@@ -35,7 +36,8 @@ def ejecutar_auditoria():
         nombre = artista["nombre"]
         print(f"\n[{numero}/{len(ARTISTAS)}] {nombre}")
         if not artista.get("deezer_id"):
-            print("  SIN DEEZER ID: no se puede auditar este artista.")
+            revision_manual.append({"artista": nombre, "motivo": "sin_perfil_deezer"})
+            print("  REVISIÓN MANUAL: sin perfil/ID de Deezer; no se usa otra fuente.")
             continue
 
         try:
@@ -95,6 +97,9 @@ def ejecutar_auditoria():
     print(f"Total de pistas recuperadas: {total_tracks}")
     print(f"Total de candidatas nuevas: {len(candidatas)}")
     print(f"Artistas con error: {errores}")
+    print(f"Artistas pendientes de revisión manual (sin Deezer): {len(revision_manual)}")
+    for pendiente in revision_manual:
+        print(f"  - {pendiente['artista']}: {pendiente['motivo']}")
     print("=" * 76)
 
     for numero, cancion in enumerate(candidatas, start=1):
