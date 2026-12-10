@@ -51,9 +51,9 @@ jobs:
           ARTIST: ${{ inputs.artist }}
         run: |
           set -o pipefail
-          python source_integration_preview.py \\
-            --artist "$ARTIST" \\
-            --max-resolver-candidates "$MAX_RESOLVER_CANDIDATES" \\
+          python source_integration_preview.py \
+            --artist "$ARTIST" \
+            --max-resolver-candidates "$MAX_RESOLVER_CANDIDATES" \
             --output source-integration-report.json | tee "$GITHUB_STEP_SUMMARY"
 
       - name: Upload integration report
