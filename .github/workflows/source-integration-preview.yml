@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       artist:
-        description: "Artista individual del catálogo"
+        description: "Artista individual del catálogo; déjalo vacío para auditar los 39 artistas"
         required: false
-        default: "Bebeshito"
+        default: ""
         type: string
       max_resolver_candidates:
         description: "Máximo de canciones Deezer a probar con el resolver (una por artista)"
@@ -51,9 +51,9 @@ jobs:
           ARTIST: ${{ inputs.artist }}
         run: |
           set -o pipefail
-          python source_integration_preview.py \
-            --artist "$ARTIST" \
-            --max-resolver-candidates "$MAX_RESOLVER_CANDIDATES" \
+          python source_integration_preview.py \\
+            --artist "$ARTIST" \\
+            --max-resolver-candidates "$MAX_RESOLVER_CANDIDATES" \\
             --output source-integration-report.json | tee "$GITHUB_STEP_SUMMARY"
 
       - name: Upload integration report
