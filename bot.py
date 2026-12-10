@@ -2860,10 +2860,9 @@ def buscar_lanzamientos_deezer(artista, canciones_publicadas, crear_base=False):
     """
     Fuente exclusiva de detección: catálogo de lanzamientos de Deezer.
 
-    La fecha release_date del álbum Deezer gobierna la elegibilidad. En una
-    migración desde el historial anterior, los álbumes del año vigente se
-    inspeccionan incluso si un marcador de álbum antiguo ya existe: los IDs y
-    claves de canciones publicadas evitan repetir lo que ya se envió.
+    release_date del álbum Deezer gobierna la elegibilidad. Los marcadores
+    deezer:baseline:album:* distinguen álbumes presentes al crear la línea
+    base de marcadores heredados que pudieron omitir canciones en la migración.
     """
     deezer_id = str(artista.get("deezer_id") or "").strip()
     if not deezer_id:
@@ -2886,7 +2885,11 @@ def buscar_lanzamientos_deezer(artista, canciones_publicadas, crear_base=False):
         if not isinstance(album, dict) or not album.get("id"):
             continue
 
-        marca_album = f"deezer:album:{album['id']}"
+        album_id = str(album["id"])
+        marca_album = f"deezer:album:{album_id}"
+        marca_baseline = f"deezer:baseline:album:{album_id}"
+        marca_procesado = f"deezer:processed:album:{album_id}"
+
         try:
             fecha = datetime.strptime(
                 str(album.get("release_date") or "")[:10],
@@ -2895,31 +2898,39 @@ def buscar_lanzamientos_deezer(artista, canciones_publicadas, crear_base=False):
         except ValueError:
             print(
                 f"  Deezer: fecha ausente o inválida; revisión manual: "
-                f"{nombre} — {album.get('title') or album['id']}."
+                f"{nombre} — {album.get('title') or album_id}."
             )
+            continue
+
+        if fecha > hoy:
             continue
 
         if crear_base:
             if marca_album in canciones_publicadas:
                 continue
-            canciones_album = _canciones_de_album_deezer(
-                nombre,
-                deezer_id,
-                album["id"],
-                album,
-                canciones_publicadas,
-            )
-            if canciones_album is None:
+            if fecha.year < hoy.year:
+                canciones_publicadas.add(marca_album)
+                registrados += 1
                 continue
-            for cancion in canciones_album:
-                canciones_publicadas.add(cancion["id"])
-                registrar_claves_cancion(canciones_publicadas, cancion)
-            canciones_publicadas.add(marca_album)
-            registrados += 1
-            continue
 
-        if fecha > hoy:
-            # Próximos lanzamientos: se revisan en la siguiente ejecución.
+            # Para álbumes del año vigente se registran IDs y claves de pista
+            # en memoria, sin resolver previews ni publicar.
+            if fecha.year == hoy.year:
+                canciones_album = _canciones_de_album_deezer(
+                    nombre,
+                    deezer_id,
+                    album_id,
+                    album,
+                    canciones_publicadas,
+                )
+                if canciones_album is None:
+                    continue
+                for cancion in canciones_album:
+                    canciones_publicadas.add(cancion["id"])
+                    registrar_claves_cancion(canciones_publicadas, cancion)
+                canciones_publicadas.add(marca_album)
+                canciones_publicadas.add(marca_baseline)
+                registrados += 1
             continue
 
         if fecha.year < hoy.year:
@@ -2929,30 +2940,37 @@ def buscar_lanzamientos_deezer(artista, canciones_publicadas, crear_base=False):
         if fecha.year > hoy.year:
             continue
 
-        # No se omite por marca_album aquí: versiones anteriores del detector
-        # pudieron marcar el álbum sin registrar las pistas individualmente.
+        # Una línea base nueva ya registró las pistas del álbum actual.
+        if marca_baseline in canciones_publicadas:
+            continue
+
+        # No se omite por el marcador heredado deezer:album:*: versiones
+        # anteriores pudieron marcar el álbum sin registrar sus pistas.
+        if marca_procesado in canciones_publicadas:
+            continue
+
         canciones_album = _canciones_de_album_deezer(
             nombre,
             deezer_id,
-            album["id"],
+            album_id,
             album,
             canciones_publicadas,
         )
         if canciones_album is None:
-            # No marcar: el detalle se volverá a consultar en el siguiente ciclo.
             continue
 
         if canciones_album:
             candidatas.extend(canciones_album)
         else:
             canciones_publicadas.add(marca_album)
+            canciones_publicadas.add(marca_procesado)
 
     canciones_publicadas.add(marca_base)
 
     if crear_base:
         print(
             f"  Deezer: línea base de {nombre}, "
-            f"{registrados} lanzamiento(s) y sus pistas registrados."
+            f"{registrados} lanzamiento(s) registrados."
         )
     elif primera_pasada:
         print(
