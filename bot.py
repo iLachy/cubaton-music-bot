@@ -210,10 +210,20 @@ def cargar_estado():
             f"El estado {STATE_FILE} contiene identificadores Deezer inválidos."
         )
 
+    albums = estado.get("albums")
+    if not isinstance(albums, list) or any(
+        not isinstance(item, str) or not item.isdigit()
+        for item in albums
+    ):
+        raise RuntimeError(
+            f"El estado {STATE_FILE} contiene IDs de álbum inválidos."
+        )
+
     return {
         "version": ESTADO_VERSION,
         "year": anio,
         "tracks": set(tracks),
+        "albums": set(albums),
     }
 
 
@@ -227,6 +237,7 @@ def guardar_estado(estado):
         "version": ESTADO_VERSION,
         "year": int(estado.get("year") or datetime.now(timezone.utc).year),
         "tracks": sorted(set(estado["tracks"])),
+        "albums": sorted(set(estado.get("albums", set()))),
     }
 
     directorio = carpeta or "."
@@ -2222,6 +2233,7 @@ def crear_linea_base():
     print()
 
     canciones_registradas = set()
+    albumes_registrados = set()
     artistas_sin_deezer = []
 
     for numero, artista in enumerate(ARTISTAS, start=1):
@@ -2236,6 +2248,7 @@ def crear_linea_base():
             artista,
             canciones_registradas,
             crear_base=True,
+            albumes_procesados=albumes_registrados,
         )
         print(
             f"  Identificadores añadidos a la línea base: "
@@ -2246,6 +2259,7 @@ def crear_linea_base():
         "version": ESTADO_VERSION,
         "year": datetime.now(timezone.utc).year,
         "tracks": canciones_registradas,
+        "albums": albumes_registrados,
     }
     guardar_estado(estado)
 
@@ -2465,7 +2479,12 @@ def _deduplicar_pistas_del_perfil_deezer(canciones, titulos_vistos, ids_vistos):
     return resultado
 
 
-def buscar_lanzamientos_deezer(artista, canciones_publicadas, crear_base=False):
+def buscar_lanzamientos_deezer(
+    artista,
+    canciones_publicadas,
+    crear_base=False,
+    albumes_procesados=None,
+):
     """
     Detecta exclusivamente pistas del año UTC vigente desde Deezer.
 
@@ -2485,6 +2504,7 @@ def buscar_lanzamientos_deezer(artista, canciones_publicadas, crear_base=False):
         return []
 
     anio_actual = datetime.now(timezone.utc).year
+    albumes_procesados = albumes_procesados if albumes_procesados is not None else set()
     candidatas = []
     titulos_perfil_vistos = set()
     ids_perfil_vistos = set()
@@ -2494,6 +2514,8 @@ def buscar_lanzamientos_deezer(artista, canciones_publicadas, crear_base=False):
             continue
 
         album_id = str(album["id"])
+        if album_id in albumes_procesados:
+            continue
         try:
             fecha = datetime.strptime(
                 str(album.get("release_date") or "")[:10],
@@ -2526,15 +2548,25 @@ def buscar_lanzamientos_deezer(artista, canciones_publicadas, crear_base=False):
             ids_perfil_vistos,
         )
 
+        ids_album = [cancion["id"] for cancion in canciones_album]
+        for cancion in canciones_album:
+            cancion["_deezer_album_id"] = album_id
+            cancion["_deezer_album_track_ids"] = ids_album
+
         if crear_base:
             for cancion in canciones_album:
                 canciones_publicadas.add(cancion["id"])
+            albumes_procesados.add(album_id)
         else:
-            candidatas.extend(
+            nuevas = [
                 cancion
                 for cancion in canciones_album
                 if cancion["id"] not in canciones_publicadas
-            )
+            ]
+            if nuevas:
+                candidatas.extend(nuevas)
+            else:
+                albumes_procesados.add(album_id)
 
     if crear_base:
         print(
@@ -2641,6 +2673,7 @@ def main():
         return
 
     canciones_publicadas = estado["tracks"]
+    albumes_procesados = estado["albums"]
 
 
     print()
@@ -2657,6 +2690,7 @@ def main():
     # ========================================================
 
     tamano_estado_inicial = len(canciones_publicadas)
+    tamano_albumes_inicial = len(albumes_procesados)
 
     nuevas_canciones = []
 
@@ -2681,6 +2715,7 @@ def main():
             canciones = buscar_lanzamientos_deezer(
                 artista,
                 canciones_publicadas,
+                albumes_procesados=albumes_procesados,
             )
         else:
             print(
@@ -2772,7 +2807,10 @@ def main():
             )
 
     # Guarda lo registrado como histórico o duplicado en esta ejecución
-    if len(canciones_publicadas) != tamano_estado_inicial:
+    if (
+        len(canciones_publicadas) != tamano_estado_inicial
+        or len(albumes_procesados) != tamano_albumes_inicial
+    ):
         guardar_estado(estado)
 
     # ========================================================
@@ -2959,6 +2997,14 @@ def main():
             # portada y preview están resueltos (enviado/no disponible).
             if publication_state.is_song_complete(song_key):
                 canciones_publicadas.add(cancion["id"])
+                ids_album = cancion.get("_deezer_album_track_ids") or []
+                album_id = str(cancion.get("_deezer_album_id") or "")
+                if (
+                    album_id
+                    and ids_album
+                    and all(track_id in canciones_publicadas for track_id in ids_album)
+                ):
+                    albumes_procesados.add(album_id)
                 guardar_estado(estado)
                 publicadas += 1
                 print("PUBLICACIÓN COMPLETA Y ESTADO GUARDADO.")
