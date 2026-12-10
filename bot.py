@@ -2304,137 +2304,22 @@ def publicar_cancion(
         "video_id"
     ]
 
-    # Canciones de otras fuentes (Deezer) traen su portada por URL.
-    if cancion.get("portada_url"):
-        return _publicar_con_portada_url(
-            cancion,
+    # La portada de una canción detectada debe proceder de Deezer.
+    # YouTube Music se reserva exclusivamente para resolver el botón inline.
+    if PUBLICAR_SIN_PORTADA_SI_FALLA:
+        print("AVISO: no hay portada Deezer utilizable; se publica sin portada.")
+        return enviar_sin_portada(
             caption,
-            reply_markup,
-            con_boton,
+            reply_markup if con_boton else None,
             publication_state,
             song_key,
         )
-
-    if ytmusic is None:
-        if PUBLICAR_SIN_PORTADA_SI_FALLA:
-            print(
-                "AVISO: Deezer no proporcionó una portada utilizable; "
-                "se publica sin portada."
-            )
-            return enviar_sin_portada(
-                caption,
-                reply_markup if con_boton else None,
-                publication_state,
-                song_key,
-            )
-        return (
-            False,
-            None,
-            "La canción no contiene portada de Deezer y no se consulta "
-            "YouTube Music para obtenerla."
-        )
-
-    album_browse_id = obtener_album_browse_id_para_cancion(ytmusic, cancion)
-    if not album_browse_id:
-        if PUBLICAR_SIN_PORTADA_SI_FALLA:
-            return enviar_sin_portada(
-                caption,
-                reply_markup if con_boton else None,
-                publication_state,
-                song_key,
-            )
-        return (False, None, "No se pudo obtener una portada de Deezer.")
-
-    try:
-        print(
-            f"Obteniendo portada desde YouTube Music mediante get_album(): "
-            f"{album_browse_id}"
-        )
-
-        datos_album = ytmusic.get_album(
-            album_browse_id
-        )
-
-        if not datos_album:
-            return (
-                False,
-                None,
-                f"get_album() no devolvió datos para {album_browse_id}."
-            )
-
-        thumbnails = datos_album.get("thumbnails") or []
-
-        if not thumbnails:
-            return (
-                False,
-                None,
-                f"El álbum {album_browse_id} no contiene thumbnails."
-            )
-
-        # Seleccionar la miniatura de mayor resolución declarada por
-        # YouTube Music, sin fabricar ni alterar la URL.
-        thumbnails_validas = [
-            thumbnail
-            for thumbnail in thumbnails
-            if isinstance(thumbnail, dict) and thumbnail.get("url")
-        ]
-
-        if not thumbnails_validas:
-            return (
-                False,
-                None,
-                f"El álbum {album_browse_id} no contiene thumbnails válidas."
-            )
-
-        portada = max(
-            thumbnails_validas,
-            key=lambda thumbnail: (
-                int(thumbnail.get("width") or 0),
-                int(thumbnail.get("height") or 0),
-            ),
-        )
-
-        thumbnail_url = portada["url"]
-        ancho_declarado = portada.get("width")
-        alto_declarado = portada.get("height")
-
-        print(
-            f"Portada seleccionada: {ancho_declarado}x{alto_declarado}"
-        )
-        print(
-            f"URL de YouTube Music: {thumbnail_url}"
-        )
-
-        imagen_respuesta = requests.get(
-            thumbnail_url,
-            timeout=30,
-        )
-        imagen_respuesta.raise_for_status()
-
-        # Se envían exactamente los bytes de la imagen entregada por
-        # YouTube Music. No se redimensiona, recorta ni recomprime.
-        buffer = BytesIO(imagen_respuesta.content)
-        buffer.seek(0)
-
-        imagen = Image.open(buffer)
-        print(
-            f"Dimensiones reales descargadas: {imagen.width}x{imagen.height}"
-        )
-        print(
-            f"Formato real descargado: {imagen.format}"
-        )
-        print(
-            "La portada NO será redimensionada, recortada ni recomprimida."
-        )
-
-        buffer.seek(0)
-
-    except Exception as error:
-        return (
-            False,
-            None,
-            f"No se pudo preparar la portada de YouTube Music mediante get_album(): {error}"
-        )
+    return (
+        False,
+        None,
+        "La canción no contiene una portada Deezer utilizable; "
+        "YouTube Music no se consulta para obtener imágenes.",
+    )
 
     # ========================================================
     # ENVIAR A TELEGRAM
