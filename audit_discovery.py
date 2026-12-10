@@ -33,7 +33,7 @@ def ejecutar_auditoria():
 
     for numero, artista in enumerate(ARTISTAS, start=1):
         nombre = artista["nombre"]
-        print(f"\\n[{numero}/{len(ARTISTAS)}] {nombre}")
+        print(f"\n[{numero}/{len(ARTISTAS)}] {nombre}")
         if not artista.get("deezer_id"):
             print("  SIN DEEZER ID: no se puede auditar este artista.")
             continue
@@ -90,7 +90,7 @@ def ejecutar_auditoria():
             errores += 1
             print(f"  ERROR en {nombre}: {type(error).__name__}: {error}")
 
-    print("\\n" + "=" * 76)
+    print("\n" + "=" * 76)
     print("CANDIDATAS QUE EL DETECTOR DEEZER CONSIDERARÍA")
     print(f"Total de pistas recuperadas: {total_tracks}")
     print(f"Total de candidatas nuevas: {len(candidatas)}")
@@ -99,7 +99,7 @@ def ejecutar_auditoria():
 
     for numero, cancion in enumerate(candidatas, start=1):
         print(
-            f"\\n{numero}. {cancion.get('artistas')} — "
+            f"\n{numero}. {cancion.get('artistas')} — "
             f"{cancion.get('titulo')}"
         )
         print(
@@ -110,7 +110,7 @@ def ejecutar_auditoria():
         )
         print(f"   Deezer: {cancion.get('boton_url')}")
 
-    print("\\nAUDITORÍA FINALIZADA.")
+    print("\nAUDITORÍA FINALIZADA.")
     print("No se enviaron mensajes a Telegram.")
     print("No se leyó ni modificó ningún archivo de estado.")
     if errores:
