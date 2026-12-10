@@ -51,8 +51,9 @@ class DeezerExclusiveDetectorTests(unittest.TestCase):
         self.assertEqual(candidates, [])
         self.assertIn("deezer:album:1", history)
         self.assertIn("deezer:album:2", history)
+        self.assertIn("deezer:101", history)
         self.assertIn("base:deezer:123", history)
-        fetch_tracks.assert_not_called()
+        self.assertEqual(fetch_tracks.call_count, 2)
 
     def test_missing_deezer_id_does_not_fall_back_to_ytmusic(self):
         with patch.object(bot, "_albumes_deezer") as fetch:
