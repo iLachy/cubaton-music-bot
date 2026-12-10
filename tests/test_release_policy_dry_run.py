@@ -92,7 +92,7 @@ class ReleasePolicyDryRunTests(unittest.TestCase):
         with (
             patch.object(audit, "ARTISTAS", [artist]),
             patch.object(
-                audit.bot, "YTMusic",
+                audit.bot, "obtener_lanzamientos_artista",
                 side_effect=AssertionError("YTM no detecta lanzamientos"),
             ),
             patch.object(audit.bot, "_albumes_deezer", return_value=[
