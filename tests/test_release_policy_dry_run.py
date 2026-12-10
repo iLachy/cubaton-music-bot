@@ -87,20 +87,28 @@ class ReleasePolicyDryRunTests(unittest.TestCase):
     def test_report_uses_deezer_only_and_never_starts_ytmusic(self):
         artist = {"nombre": "Artista de prueba", "deezer_id": "123"}
         tracks = [self.song(fecha_lanzamiento_deezer="2026-02-01")]
-        with patch.object(audit, "ARTISTAS", [artist]), \\
-             patch.object(audit.bot, "YTMusic",
-                          side_effect=AssertionError("YTM no detecta lanzamientos")), \\
-             patch.object(audit.bot, "resolver_handles_artistas",
-                          side_effect=AssertionError("No se resuelven canales YTM")), \\
-             patch.object(audit.bot, "_albumes_deezer", return_value=[
-                 {"id": 9, "title": "Nuevo", "release_date": "2026-02-01", "record_type": "single"}
-             ]), \\
-             patch.object(audit.bot, "_canciones_de_album_deezer", return_value=tracks):
+        with (
+            patch.object(audit, "ARTISTAS", [artist]),
+            patch.object(
+                audit.bot, "YTMusic",
+                side_effect=AssertionError("YTM no detecta lanzamientos"),
+            ),
+            patch.object(
+                audit.bot, "resolver_handles_artistas",
+                side_effect=AssertionError("No se resuelven canales YTM"),
+            ),
+            patch.object(audit.bot, "_albumes_deezer", return_value=[
+                {"id": 9, "title": "Nuevo", "release_date": "2026-02-01", "record_type": "single"}
+            ]),
+            patch.object(audit.bot, "_canciones_de_album_deezer", return_value=tracks),
+        ):
             report = audit.ejecutar(2026)
 
         self.assertEqual(report["fuente_deteccion"], "Deezer exclusivamente")
-        self.assertEqual(report["fuente_fecha_lanzamiento"],
-                         "Deezer release_date exclusivamente")
+        self.assertEqual(
+            report["fuente_fecha_lanzamiento"],
+            "Deezer release_date exclusivamente",
+        )
         self.assertEqual(report["resumen"]["deezer_incluir"], 1)
         self.assertNotIn("ytmusic", report["artistas"]["Artista de prueba"])
         self.assertFalse(report["garantias"]["ytmusic_usado_para_deteccion"])
