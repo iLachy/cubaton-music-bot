@@ -78,7 +78,7 @@ class BaselinePreviewTests(unittest.TestCase):
         self.assertEqual(error.exception.code, 1)
         self.assertIn("sin fecha Deezer", output.getvalue())
 
-    def test_artist_without_deezer_id_fails_closed_without_ytm_fallback(self):
+    def test_artist_without_deezer_id_is_manual_review_without_ytm_fallback(self):
         with (
             patch.object(baseline_preview, "ARTISTAS", [{"nombre": "Dj Honda"}]),
             patch.object(baseline_preview.bot, "_albumes_deezer",
@@ -91,8 +91,10 @@ class BaselinePreviewTests(unittest.TestCase):
                 with self.assertRaises(SystemExit) as error:
                     baseline_preview.ejecutar()
 
-        self.assertEqual(error.exception.code, 1)
-        self.assertIn('"estado": "sin_deezer_id"', output.getvalue())
+        self.assertIsNone(error.exception.code)
+        self.assertIn('"estado": "revision_manual"', output.getvalue())
+        self.assertIn('"motivo": "sin_perfil_deezer"', output.getvalue())
+        self.assertIn('"artistas_revision_manual": 1', output.getvalue())
 
 
 if __name__ == "__main__":
