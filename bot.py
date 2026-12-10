@@ -2315,15 +2315,10 @@ def publicar_cancion(
             song_key,
         )
 
-    album_browse_id = obtener_album_browse_id_para_cancion(
-        ytmusic,
-        cancion,
-    )
-
-    if not album_browse_id:
+    if ytmusic is None:
         if PUBLICAR_SIN_PORTADA_SI_FALLA:
             print(
-                "AVISO: no se pudo identificar el album.id; "
+                "AVISO: Deezer no proporcionó una portada utilizable; "
                 "se publica sin portada."
             )
             return enviar_sin_portada(
@@ -2335,9 +2330,20 @@ def publicar_cancion(
         return (
             False,
             None,
-            "No se pudo identificar el album.id de la canción; "
-            "no se puede obtener la portada mediante get_album()."
+            "La canción no contiene portada de Deezer y no se consulta "
+            "YouTube Music para obtenerla."
         )
+
+    album_browse_id = obtener_album_browse_id_para_cancion(ytmusic, cancion)
+    if not album_browse_id:
+        if PUBLICAR_SIN_PORTADA_SI_FALLA:
+            return enviar_sin_portada(
+                caption,
+                reply_markup if con_boton else None,
+                publication_state,
+                song_key,
+            )
+        return (False, None, "No se pudo obtener una portada de Deezer.")
 
     try:
         print(
@@ -2490,118 +2496,50 @@ def publicar_cancion(
 # CREAR LÍNEA BASE
 # ============================================================
 
-def crear_linea_base(
-    ytmusic
-):
+def crear_linea_base():
     """
-    Crea la línea base del nuevo sistema.
-
-    IMPORTANTE:
-    No publica nada.
-
-    Registra cada canción individual.
+    Crea una línea base exclusivamente con identificadores de Deezer.
+    No publica lanzamientos ni consulta el catálogo de YouTube Music.
     """
-
     print()
-    print(
-        "CREANDO NUEVA LÍNEA BASE"
-    )
-
-    print(
-        "Sistema de seguimiento "
-        "por canciones."
-    )
-
-    print(
-        "No se publicará ningún "
-        "lanzamiento."
-    )
-
+    print("CREANDO NUEVA LÍNEA BASE DE DEEZER")
+    print("No se publicará ningún lanzamiento.")
     print()
 
     canciones_registradas = set()
+    artistas_sin_deezer = []
 
-    total_canciones = 0
+    for numero, artista in enumerate(ARTISTAS, start=1):
+        print(f"[{numero}/{len(ARTISTAS)}] Comprobando: {artista['nombre']}")
+        if not artista.get("deezer_id"):
+            artistas_sin_deezer.append(artista["nombre"])
+            print("  AVISO: falta deezer_id; no se puede crear su línea base.")
+            continue
 
-    for numero, artista in enumerate(
-        ARTISTAS,
-        start=1
-    ):
-
+        antes = len(canciones_registradas)
+        buscar_lanzamientos_deezer(
+            artista,
+            canciones_registradas,
+            crear_base=True,
+        )
         print(
-            f"[{numero}/{len(ARTISTAS)}] "
-            f"Comprobando: "
-            f"{artista['nombre']}"
+            f"  Identificadores añadidos a la línea base: "
+            f"{len(canciones_registradas) - antes}"
         )
-
-        canciones = (
-            obtener_lanzamientos_artista(
-                ytmusic,
-                artista
-            )
-        )
-
-        for cancion in canciones:
-
-            cancion_id = cancion[
-                "id"
-            ]
-
-            if (
-                cancion_id
-                in canciones_registradas
-            ):
-                continue
-
-            canciones_registradas.add(
-                cancion_id
-            )
-
-            total_canciones += 1
 
     estado = {
-
-        "version":
-            ESTADO_VERSION,
-
-        "canciones":
-            canciones_registradas,
+        "version": ESTADO_VERSION,
+        "canciones": canciones_registradas,
     }
-
-    guardar_estado(
-        estado
-    )
+    guardar_estado(estado)
 
     print()
-    print(
-        "=" * 60
-    )
-
-    print(
-        "LÍNEA BASE CREADA "
-        "CORRECTAMENTE"
-    )
-
-    print(
-        f"Canciones registradas: "
-        f"{total_canciones}"
-    )
-
-    print(
-        "No se publicó ninguna "
-        "canción."
-    )
-
-    print(
-        "A partir de la próxima "
-        "ejecución se detectarán "
-        "las nuevas canciones."
-    )
-
-    print(
-        "=" * 60
-    )
-
+    print("=" * 60)
+    print("LÍNEA BASE DE DEEZER CREADA")
+    print(f"Artistas sin deezer_id: {', '.join(artistas_sin_deezer) or 'ninguno'}")
+    print(f"Identificadores registrados: {len(canciones_registradas)}")
+    print("No se publicó ninguna canción.")
+    print("=" * 60)
     return estado
 
 
@@ -2911,30 +2849,33 @@ def _canciones_de_album_deezer(
                 "album_browse_id": None,
                 "portada_url": portada,
                 "fuente": "deezer",
+                "fecha_lanzamiento_deezer": fecha,
             }
         )
 
     return resultado
 
 
-def buscar_lanzamientos_deezer(artista, canciones_publicadas):
+def buscar_lanzamientos_deezer(artista, canciones_publicadas, crear_base=False):
     """
-    Detecta lanzamientos nuevos del año actual en Deezer.
-    - Primera lectura de cada artista: registra todo sin publicar.
-    - Después: solo lanzamientos del año actual, ya publicados en Deezer
-      (fecha de hoy o anterior) y no vistos antes.
+    Fuente exclusiva de detección: catálogo de lanzamientos de Deezer.
+
+    La fecha de release_date del álbum Deezer gobierna la elegibilidad.
+    En una migración desde el historial anterior, los álbumes de años previos
+    se marcan como históricos y los álbumes del año vigente se inspeccionan
+    para no perder lanzamientos recientes.
     """
     deezer_id = str(artista.get("deezer_id") or "").strip()
     if not deezer_id:
+        print(f"  Deezer: {artista.get('nombre')} no tiene deezer_id; requiere configuración.")
         return []
 
     nombre = artista["nombre"]
     marca_base = f"base:deezer:{deezer_id}"
     primera_pasada = marca_base not in canciones_publicadas
-
     albumes = _albumes_deezer(deezer_id)
     if albumes is None:
-        print(f"  Deezer: no se pudo leer el catálogo de {nombre}.")
+        print(f"  Deezer: no se pudo leer el catálogo de {nombre}; se reintentará.")
         return []
 
     hoy = datetime.now(timezone.utc).date()
@@ -2949,26 +2890,35 @@ def buscar_lanzamientos_deezer(artista, canciones_publicadas):
         if marca_album in canciones_publicadas:
             continue
 
-        if primera_pasada:
-            canciones_publicadas.add(marca_album)
-            registrados += 1
-            continue
-
         try:
             fecha = datetime.strptime(
                 str(album.get("release_date") or "")[:10],
                 "%Y-%m-%d",
             ).date()
         except ValueError:
+            print(
+                f"  Deezer: fecha ausente o inválida; revisión manual: "
+                f"{nombre} — {album.get('title') or album['id']}."
+            )
+            continue
+
+        if crear_base:
+            # Una línea base explícita no publica ningún lanzamiento anterior
+            # a su creación, incluso si se lanzó durante el año vigente.
+            canciones_publicadas.add(marca_album)
+            registrados += 1
             continue
 
         if fecha > hoy:
-            # Aún no ha salido: se revisa en una ejecución posterior.
+            # Próximos lanzamientos: se revisan en la siguiente ejecución.
             continue
 
-        if fecha.year != hoy.year:
+        if fecha.year < hoy.year:
             canciones_publicadas.add(marca_album)
             registrados += 1
+            continue
+
+        if fecha.year > hoy.year:
             continue
 
         canciones_album = _canciones_de_album_deezer(
@@ -2979,25 +2929,32 @@ def buscar_lanzamientos_deezer(artista, canciones_publicadas):
             canciones_publicadas,
         )
         if canciones_album is None:
-            continue  # se reintenta en la próxima ejecución
+            # No marcar: el detalle se volverá a consultar en el siguiente ciclo.
+            continue
 
         if canciones_album:
             candidatas.extend(canciones_album)
         else:
             canciones_publicadas.add(marca_album)
 
+    # Marcar la primera lectura solo después de obtener correctamente el catálogo.
     canciones_publicadas.add(marca_base)
 
-    if primera_pasada:
+    if crear_base:
         print(
-            f"  Deezer: primera lectura, {registrados} lanzamiento(s) "
-            f"registrado(s) como históricos."
+            f"  Deezer: línea base de {nombre}, "
+            f"{registrados} lanzamiento(s) histórico(s)."
+        )
+    elif primera_pasada:
+        print(
+            f"  Deezer: migración de historial para {nombre}; "
+            f"{registrados} álbum(es) anterior(es) registrados y "
+            f"{len(candidatas)} canción(es) del año vigente evaluadas."
         )
     elif candidatas:
-        print(f"  Deezer: {len(candidatas)} canción(es) candidata(s).")
+        print(f"  Deezer: {len(candidatas)} canción(es) candidata(s) para {nombre}.")
 
     return candidatas
-
 
 def resolver_handle_a_channel_id(handle):
     """
@@ -3117,10 +3074,8 @@ def main():
         )
         raise SystemExit(1)
 
-    # Completa los channel_id de artistas configurados por @usuario.
-    ARTISTAS[:] = resolver_handles_artistas(ARTISTAS)
-
-    ytmusic = YTMusic()
+    # La detección no consulta YouTube Music: Deezer es la fuente única.
+    ytmusic = None
 
     # ========================================================
     # CARGAR ESTADO
@@ -3149,7 +3104,7 @@ def main():
             )
             raise SystemExit(1)
 
-        crear_linea_base(ytmusic)
+        crear_linea_base()
         return
 
     canciones_publicadas = estado["canciones"]
@@ -3171,9 +3126,6 @@ def main():
 
     tamano_estado_inicial = len(canciones_publicadas)
 
-    ids_monitorizados = ids_canales_monitorizados()
-    albumes_colaboraciones = {}
-
     nuevas_canciones = []
 
     detectadas_en_esta_ejecucion = (
@@ -3191,32 +3143,17 @@ def main():
             f"{artista['nombre']}"
         )
 
-        canciones = (
-            obtener_lanzamientos_artista(
-                ytmusic,
-                artista
-            )
-        )
-
-        # Colaboraciones alojadas en el canal de otro artista.
-        if BUSCAR_COLABORACIONES:
-            canciones.extend(
-                buscar_colaboraciones_artista(
-                    ytmusic,
-                    artista,
-                    ids_monitorizados,
-                    canciones_publicadas,
-                    albumes_colaboraciones,
-                )
-            )
-
-        # Lanzamientos nuevos detectados en Deezer.
+        # Único detector de lanzamientos: Deezer.
+        canciones = []
         if BUSCAR_EN_DEEZER:
-            canciones.extend(
-                buscar_lanzamientos_deezer(
-                    artista,
-                    canciones_publicadas,
-                )
+            canciones = buscar_lanzamientos_deezer(
+                artista,
+                canciones_publicadas,
+            )
+        else:
+            print(
+                "  Detector Deezer desactivado por configuración; "
+                "no se consulta YouTube Music como alternativa."
             )
 
         # Registra la clave (artista + título) de las canciones ya
@@ -3484,7 +3421,7 @@ def main():
 
             if cover_step.get("status") != "sent":
                 exito, cover_message_id, error = publicar_cancion(
-                    ytmusic,
+                    None,
                     cancion,
                     con_boton=(BOTON_EN_POST or not preview_disponible),
                     publication_state=publication_state,
