@@ -55,13 +55,24 @@ def ejecutar():
             if albumes is None:
                 raise RuntimeError("No se pudo leer el catálogo de Deezer.")
 
+            albumes_validos = [
+                album for album in albumes
+                if isinstance(album, dict) and album.get("id")
+            ]
+            sin_fecha = [
+                album for album in albumes_validos
+                if _fecha_valida(album) is None
+            ]
+            if sin_fecha:
+                raise RuntimeError(
+                    f"{len(sin_fecha)} lanzamiento(s) sin fecha Deezer; "
+                    "no se puede confirmar cuál es el más reciente."
+                )
+
             fechados = [
-                (fecha, album)
-                for album in albumes
-                if isinstance(album, dict)
-                and album.get("id")
-                and (fecha := _fecha_valida(album)) is not None
-                and fecha <= datetime.now(timezone.utc).date()
+                (_fecha_valida(album), album)
+                for album in albumes_validos
+                if _fecha_valida(album) <= datetime.now(timezone.utc).date()
             ]
             if not fechados:
                 raise RuntimeError(
