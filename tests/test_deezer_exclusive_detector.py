@@ -67,7 +67,7 @@ class DeezerExclusiveDetectorTests(unittest.TestCase):
 
         self.assertEqual(candidates, [])
         self.assertEqual(history, {"deezer:101"})
-        self.assertEqual(processed_albums, {"1"})
+        self.assertEqual(processed_albums, {"123:1"})
         fetch_tracks.assert_called_once()
 
     def test_only_deezer_release_date_controls_year_eligibility(self):
@@ -221,7 +221,7 @@ class DeezerExclusiveDetectorTests(unittest.TestCase):
             )
 
         self.assertEqual(candidates, [])
-        self.assertEqual(processed_albums, {"50"})
+        self.assertEqual(processed_albums, {"123:50"})
         fetch_tracks.assert_called_once()
 
         with (
