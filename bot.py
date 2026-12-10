@@ -2479,6 +2479,22 @@ def _deduplicar_pistas_del_perfil_deezer(canciones, titulos_vistos, ids_vistos):
     return resultado
 
 
+def _es_lanzamiento_deezer_del_anio(cancion, anio):
+    """Solo considera reanudables pendientes con fecha fiable de Deezer del año."""
+    if not isinstance(cancion, dict):
+        return False
+    if str(cancion.get("fuente") or "").casefold() != "deezer":
+        return False
+    try:
+        fecha = datetime.strptime(
+            str(cancion.get("fecha_lanzamiento_deezer") or "")[:10],
+            "%Y-%m-%d",
+        )
+    except ValueError:
+        return False
+    return fecha.year == anio
+
+
 def buscar_lanzamientos_deezer(
     artista,
     canciones_publicadas,
@@ -2826,6 +2842,14 @@ def main():
     reanudadas = 0
     for clave_pendiente, datos_guardados in publication_state.incomplete_songs():
         if clave_pendiente in claves_detectadas:
+            continue
+        if not _es_lanzamiento_deezer_del_anio(datos_guardados, anio_actual):
+            log.info(
+                "Se omite la reanudación de %s: no tiene fecha Deezer fiable "
+                "del año vigente (%s).",
+                clave_pendiente,
+                anio_actual,
+            )
             continue
         nuevas_canciones.append(datos_guardados)
         claves_detectadas.add(clave_pendiente)
