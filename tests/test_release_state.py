@@ -1,6 +1,7 @@
 import json
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -28,38 +29,48 @@ class ReleaseStateTests(unittest.TestCase):
 
     def test_unsupported_version_fails_closed(self):
         self.path.write_text(
-            json.dumps({"version": 999, "canciones": []}),
+            json.dumps({"version": 999, "year": 2026, "tracks": []}),
             encoding="utf-8",
         )
         with self.assertRaises(RuntimeError):
             bot.cargar_estado()
 
-    def test_invalid_song_list_fails_closed(self):
+    def test_invalid_track_list_fails_closed(self):
         self.path.write_text(
-            json.dumps({"version": bot.ESTADO_VERSION, "canciones": "bad"}),
+            json.dumps({
+                "version": bot.ESTADO_VERSION,
+                "year": datetime.now(timezone.utc).year,
+                "tracks": ["video:abc"],
+            }),
             encoding="utf-8",
         )
         with self.assertRaises(RuntimeError):
             bot.cargar_estado()
 
     def test_atomic_save_can_be_loaded_back(self):
+        year = datetime.now(timezone.utc).year
         state = {
             "version": bot.ESTADO_VERSION,
-            "canciones": {"video:xyz", "k:artist|title"},
+            "year": year,
+            "tracks": {"deezer:101", "deezer:202"},
         }
         bot.guardar_estado(state)
 
         loaded = bot.cargar_estado()
-        self.assertEqual(
-            loaded["canciones"],
-            {"video:xyz", "k:artist|title"},
-        )
-        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8"))["version"], 2)
+        self.assertEqual(loaded["tracks"], {"deezer:101", "deezer:202"})
+        saved = json.loads(self.path.read_text(encoding="utf-8"))
+        self.assertEqual(saved["version"], 3)
+        self.assertEqual(saved["year"], year)
+        self.assertEqual(saved["tracks"], ["deezer:101", "deezer:202"])
+        self.assertNotIn("canciones", saved)
 
     def test_state_write_failure_is_not_silent(self):
         with patch("bot.os.replace", side_effect=OSError("disk error")):
             with self.assertRaises(RuntimeError):
-                bot.guardar_estado({"canciones": {"video:abc"}})
+                bot.guardar_estado({
+                    "year": datetime.now(timezone.utc).year,
+                    "tracks": {"deezer:303"},
+                })
 
 
 if __name__ == "__main__":
