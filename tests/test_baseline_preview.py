@@ -55,6 +55,29 @@ class BaselinePreviewTests(unittest.TestCase):
         self.assertIn("Tema de prueba", output.getvalue())
         self.assertIn('"fuente": "Deezer exclusivamente"', output.getvalue())
 
+    def test_unknown_deezer_date_blocks_latest_release_selection(self):
+        artist = {"nombre": "Artista", "deezer_id": "123"}
+        albums = [
+            {"id": 1, "title": "Álbum fechado", "release_date": "2026-12-01"},
+            {"id": 2, "title": "Álbum sin fecha", "release_date": ""},
+        ]
+        with (
+            patch.object(baseline_preview, "ARTISTAS", [artist]),
+            patch.object(baseline_preview.bot, "_albumes_deezer", return_value=albums),
+            patch.object(
+                baseline_preview.bot,
+                "_canciones_de_album_deezer",
+                side_effect=AssertionError("No debe elegirse un álbum ambiguo"),
+            ),
+        ):
+            output = io.StringIO()
+            with redirect_stdout(output):
+                with self.assertRaises(SystemExit) as error:
+                    baseline_preview.ejecutar()
+
+        self.assertEqual(error.exception.code, 1)
+        self.assertIn("sin fecha Deezer", output.getvalue())
+
     def test_artist_without_deezer_id_fails_closed_without_ytm_fallback(self):
         with (
             patch.object(baseline_preview, "ARTISTAS", [{"nombre": "Dj Honda"}]),
