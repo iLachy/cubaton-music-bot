@@ -2253,11 +2253,11 @@ def publicar_cancion(
     anio = escapar(cancion["anio"])
 
     caption = (
-        f"🎤 <b>{artistas}</b>\\n"
-        f"<blockquote>🎵 <b>{titulo}</b></blockquote>\\n"
-        f"📀 <i>{nombre_publicacion}</i>\\n"
-        f"🗓 {anio}\\n"
-        f"\\n"
+        f"🎤 <b>{artistas}</b>\n"
+        f"<blockquote>🎵 <b>{titulo}</b></blockquote>\n"
+        f"📀 <i>{nombre_publicacion}</i>\n"
+        f"🗓 {anio}\n"
+        f"\n"
         f"<b>@Cubaton_Music</b>"
     )
     reply_markup = _boton_cancion(cancion)
