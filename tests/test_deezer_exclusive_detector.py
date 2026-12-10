@@ -171,7 +171,7 @@ class DeezerExclusiveDetectorTests(unittest.TestCase):
             **first, "id": "deezer:402", "titulo": "Cultura freestyle", "artistas": "L Kimii",
         }
         remix = {**first, "id": "deezer:403", "titulo": "Cultura freestyle - Remix"}
-        history = {"base:deezer:123"}
+        history = set()
 
         with (
             patch.object(bot, "_albumes_deezer", return_value=albums),
