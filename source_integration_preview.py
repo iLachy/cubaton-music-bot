@@ -1,4 +1,4 @@
-"""Auditoría conjunta Deezer + YouTube Music, sin publicar ni tocar el estado."""
+"""Auditoría de candidatos Deezer y resolución YTM del botón inline, sin publicar."""
 from __future__ import annotations
 
 import argparse
