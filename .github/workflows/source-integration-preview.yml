@@ -1,4 +1,4 @@
-name: Read-only Deezer + YouTube Music integration
+name: Read-only Deezer detection + inline link resolution
 
 on:
   workflow_dispatch:
@@ -45,14 +45,14 @@ jobs:
           python -m py_compile bot.py release_link_resolver.py youtube_music_search.py source_integration_preview.py
           python -m unittest discover -s tests -v
 
-      - name: Compare Deezer and YouTube Music catalogs (read-only)
+      - name: Audit Deezer candidates and resolve inline links (read-only)
         env:
           MAX_RESOLVER_CANDIDATES: ${{ inputs.max_resolver_candidates }}
           ARTIST: ${{ inputs.artist }}
         run: |
           set -o pipefail
           python source_integration_preview.py \
-            --artist "$ARTIST" --year 2026 \
+            --artist "$ARTIST" \
             --max-resolver-candidates "$MAX_RESOLVER_CANDIDATES" \
             --output source-integration-report.json | tee "$GITHUB_STEP_SUMMARY"
 

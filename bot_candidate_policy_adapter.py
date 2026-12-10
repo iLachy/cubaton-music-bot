@@ -1,6 +1,6 @@
-"""Adaptador aislado entre el esquema de bot.py y la política de candidatos.
+"""Adaptador puro entre el esquema de bot.py y la política de candidatos.
 
-No consulta servicios, no lee/escribe estado y no está conectado al bot.
+No consulta servicios ni lee/escribe estado; exige fecha de Deezer.
 """
 import re
 
@@ -38,10 +38,11 @@ def _creditos_desde_esquema_bot(valor):
 
 
 def adaptar_cancion_bot(cancion, artista_esperado):
-    """Mapea titulo/artistas/anio/tipo/id a la forma de la política aislada.
+    """Mapea campos del bot; solo acepta fecha de lanzamiento de Deezer.
 
-    En álbumes, 'anio' representa el año del lanzamiento del álbum asignado
-    por el descubrimiento; por eso se conserva para todas sus pistas.
+    El campo 'anio' no es autoridad: únicamente se usa
+    'fecha_lanzamiento_deezer' cuando la canción declara fuente Deezer.
+    Así una fecha de YTM nunca puede habilitar una publicación.
     """
     if not isinstance(cancion, dict):
         raise TypeError("La canción debe ser un diccionario.")
@@ -53,7 +54,11 @@ def adaptar_cancion_bot(cancion, artista_esperado):
         # se validan por separado y nunca se reescriben.
         "artist": str(artista_esperado or "").strip(),
         "artists": _creditos_desde_esquema_bot(cancion.get("artistas")),
-        "year": cancion.get("anio"),
+        "year": (
+            cancion.get("fecha_lanzamiento_deezer")
+            if str(cancion.get("fuente") or "").casefold() == "deezer"
+            else None
+        ),
         "type": cancion.get("tipo"),
     }
 

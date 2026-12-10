@@ -2,13 +2,13 @@
 
 Bot de Telegram que monitoriza lanzamientos de música urbana cubana y los publica automáticamente en [@Cubaton_Music](https://t.me/Cubaton_Music).
 
-La fuente principal de detección es YouTube Music. Los previews se buscan primero en Apple Music y, si no están disponibles, en Deezer.
+Deezer es la única fuente de detección de lanzamientos y la única autoridad para sus fechas (`release_date`). YouTube Music se utiliza exclusivamente para resolver el botón inline (YTM primero y Deezer como respaldo). Los previews conservan el orden Apple Music → Deezer.
 
 ## Funcionamiento
 
 1. GitHub Actions inicia el bot por programación horaria o manualmente.
-2. El bot consulta los artistas configurados y detecta canciones nuevas.
-3. Obtiene los metadatos y prepara la portada y, cuando existe, un preview de audio.
+2. El bot consulta los catálogos Deezer de los artistas configurados y detecta canciones nuevas usando exclusivamente la fecha de lanzamiento de Deezer.
+3. Obtiene metadatos y portada de Deezer; intenta resolver un enlace YTM fiable para el botón inline y prepara el preview de audio (Apple Music → Deezer).
 4. Publica cada canción de forma secuencial:
    - Mensaje principal con portada y caption.
    - Mensaje independiente con el preview y el botón de escucha, cuando hay preview.
@@ -63,8 +63,7 @@ Por compatibilidad, `config.py` también acepta `TELEGRAM_CHAT_ID` como nombre a
 | `ENVIAR_PREVIEW_AUDIO` | Habilita la búsqueda y publicación de previews. | `True` |
 | `BOTON_EN_POST` | Añade también el botón de escucha al mensaje principal. | `False` |
 | `PAUSA_ENTRE_PUBLICACIONES` | Pausa entre canciones. | `2` segundos |
-| `BUSCAR_COLABORACIONES` | Busca colaboraciones en canales de otros artistas. | `False` |
-| `BUSCAR_EN_DEEZER` | Habilita Deezer como fuente adicional de detección. | `False` |
+| `BUSCAR_EN_DEEZER` | Habilita el detector único Deezer. Mientras permanezca en `False`, el detector de producción queda desactivado y no se usa YTM como alternativa. | `False` |
 
 ## Estructura relevante
 
@@ -112,13 +111,12 @@ Edita `artists.py` y añade un diccionario a `ARTISTAS`:
 {
     "nombre": "Nombre del Artista",
     "deezer_id": "123456789",
-    "channel_id": "UCxxxxxxxxxxxxxxxxxxxxxx",
 }
 ```
 
-También se puede configurar un `handle` (`@usuario`) para que el bot intente resolver el `channel_id` al iniciar.
+`deezer_id` es necesario para la detección automática. Un artista sin perfil Deezer verificado permanece en el roster y se marca para revisión manual; nunca se le asigna un perfil dudoso ni se usa YouTube Music como detector alternativo. Los antiguos campos de canal de YouTube Music no participan en la detección.
 
-En la primera ejecución de un artista nuevo, el bot registra su catálogo existente como línea base y no lo publica. A partir de entonces, procesa los lanzamientos nuevos.
+En la primera creación de línea base, el bot registra los álbumes existentes y las identidades de las pistas de los álbumes del año vigente sin publicarlos. Al migrar un historial anterior, revisa los lanzamientos Deezer del año vigente para no perder novedades.
 
 ## Logging y alertas
 

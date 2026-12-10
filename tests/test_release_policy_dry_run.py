@@ -11,6 +11,8 @@ class ReleasePolicyDryRunTests(unittest.TestCase):
             "titulo": "Canción de prueba",
             "artistas": "Artista de prueba",
             "anio": "2026",
+            "fecha_lanzamiento_deezer": "2026-01-01",
+            "fuente": "deezer",
             "tipo": "Single",
             "artista_monitorizado": "Artista de prueba",
         }
@@ -23,13 +25,13 @@ class ReleasePolicyDryRunTests(unittest.TestCase):
 
     def test_old_release_is_excluded(self):
         result = audit.clasificar_canciones(
-            [self.song(anio="2025")], "Artista de prueba", 2026
+            [self.song(anio="2025", fecha_lanzamiento_deezer="2025-01-01")], "Artista de prueba", 2026
         )
         self.assertEqual(result["conteos"]["excluir"], 1)
 
     def test_unknown_year_is_manual_review(self):
         result = audit.clasificar_canciones(
-            [self.song(anio="")], "Artista de prueba", 2026
+            [self.song(anio="", fecha_lanzamiento_deezer="")], "Artista de prueba", 2026
         )
         self.assertEqual(result["conteos"]["revision_manual"], 1)
 
@@ -41,7 +43,7 @@ class ReleasePolicyDryRunTests(unittest.TestCase):
 
     def test_album_uses_release_year_not_track_original_year(self):
         result = audit.clasificar_canciones(
-            [self.song(anio="2026", tipo="Album", fecha_pista_original="2021")],
+            [self.song(anio="2026", fecha_lanzamiento_deezer="2026-04-01", tipo="Album", fecha_pista_original="2021")],
             "Artista de prueba",
             2026,
         )
@@ -83,6 +85,48 @@ class ReleasePolicyDryRunTests(unittest.TestCase):
         self.assertEqual(result["albumes"]["incluir"], 1)
         tracks.assert_called_once()
         self.assertEqual(result["pistas"]["conteos"]["incluir"], 1)
+
+    def test_report_uses_deezer_only_and_never_starts_ytmusic(self):
+        artist = {"nombre": "Artista de prueba", "deezer_id": "123"}
+        tracks = [self.song(fecha_lanzamiento_deezer="2026-02-01")]
+        with (
+            patch.object(audit, "ARTISTAS", [artist]),
+            patch.object(
+                audit.bot, "obtener_lanzamientos_artista",
+                side_effect=AssertionError("YTM no detecta lanzamientos"),
+            ),
+            patch.object(audit.bot, "_albumes_deezer", return_value=[
+                {"id": 9, "title": "Nuevo", "release_date": "2026-02-01", "record_type": "single"}
+            ]),
+            patch.object(audit.bot, "_canciones_de_album_deezer", return_value=tracks),
+        ):
+            report = audit.ejecutar(2026)
+
+        self.assertEqual(report["fuente_deteccion"], "Deezer exclusivamente")
+        self.assertEqual(
+            report["fuente_fecha_lanzamiento"],
+            "Deezer release_date exclusivamente",
+        )
+        self.assertEqual(report["resumen"]["deezer_incluir"], 1)
+        self.assertNotIn("ytmusic", report["artistas"]["Artista de prueba"])
+        self.assertFalse(report["garantias"]["ytmusic_usado_para_deteccion"])
+
+    def test_artist_without_deezer_id_is_manual_review_and_kept_in_roster(self):
+        artist = {"nombre": "Dj Honda"}
+        with patch.object(audit.bot, "_albumes_deezer",
+                          side_effect=AssertionError("No hay ID; no consultar")):
+            result = audit.auditar_deezer(artist, 2026)
+        self.assertEqual(result["estado"], "revision_manual")
+        self.assertEqual(result["motivo"], "sin_perfil_deezer")
+        self.assertIn("conservado en el monitoreo", result["detalle"])
+
+    def test_report_lists_artists_without_deezer_as_manual_review(self):
+        artist = {"nombre": "Dj Honda"}
+        with patch.object(audit, "ARTISTAS", [artist]):
+            report = audit.ejecutar(2026)
+        self.assertEqual(report["artistas_revision_manual"], ["Dj Honda"])
+        self.assertEqual(report["resumen"]["artistas_revision_manual_sin_deezer"], 1)
+        self.assertEqual(report["artistas"]["Dj Honda"]["deezer"]["estado"], "revision_manual")
 
 
 if __name__ == "__main__":

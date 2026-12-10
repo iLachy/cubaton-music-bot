@@ -26,69 +26,50 @@ class FullSyntheticAuditFlowTests(unittest.TestCase):
         item.update(extra)
         return item
 
-    def test_complete_report_uses_only_synthetic_sources_and_memory_history(self):
+    def test_inline_audit_discovers_only_in_deezer_then_resolves_ytm_button(self):
         artist = {
             "nombre": "Mauro y El Pitu",
             "channel_id": "UC_SYNTHETIC",
             "deezer_id": "123456",
         }
-        ytm_tracks = [
-            self.song(
-                "video:mirala",
-                "Mírala (feat. Invitado)",
-                extra_source="ignored",
-            ),
-            self.song(
-                "video:album-old-track",
-                "Tema antiguo del disco",
-                kind="Album",
-                track_release_date="2022-04-01",
-            ),
-            self.song("video:old-single", "Single antiguo", year="2025"),
-        ]
         deezer_tracks = [
-            self.song("deezer:mirala", "Mírala", source="deezer"),
-            self.song("deezer:remix", "Mírala Remix", source="deezer"),
-            self.song("deezer:old", "Single antiguo", year="2025", source="deezer"),
+            self.song("deezer:one", "Tema uno", source="deezer",
+                      fecha_lanzamiento_deezer="2026-12-01"),
+            self.song("deezer:two", "Tema dos", source="deezer",
+                      fecha_lanzamiento_deezer="2026-12-02"),
         ]
-
-        ytm_client = Mock()
-        history_seen = {}
 
         def fake_deezer_search(received_artist, in_memory_history):
             self.assertEqual(received_artist["deezer_id"], "123456")
             self.assertIsInstance(in_memory_history, set)
             self.assertIn("base:deezer:123456", in_memory_history)
-            history_seen["object"] = in_memory_history
             return [dict(track) for track in deezer_tracks]
 
         def fake_resolver(track):
-            self.assertEqual(track["id"], "deezer:remix")
             return {
                 **track,
                 "resolucion_ytmusic": "coincidencia",
-                "video_id_ytmusic": "synthetic-remix-video",
-                "boton_url": "https://music.youtube.com/watch?v=synthetic-remix-video",
+                "video_id_ytmusic": f"ytm-{track['id']}",
+                "boton_url": f"https://music.youtube.com/watch?v=ytm-{track['id']}",
+                "deezer_url": f"https://www.deezer.com/track/{track['id']}",
                 "puntuacion_ytmusic": 0.99,
             }
 
-        with patch.object(preview, "ARTISTAS", [artist]), \
-             patch.object(bot, "resolver_handles_artistas",
-                          side_effect=lambda items: [dict(item) for item in items]), \
-             patch.object(bot, "YTMusic", return_value=ytm_client), \
-             patch.object(bot, "obtener_lanzamientos_artista",
-                          return_value=ytm_tracks) as discover_ytm, \
-             patch.object(bot, "buscar_lanzamientos_deezer",
-                          side_effect=fake_deezer_search) as discover_deezer, \
-             patch.object(preview, "resolver_enlace_ytmusic",
-                          side_effect=fake_resolver) as resolve_preview, \
-             patch.object(bot, "cargar_estado",
-                          side_effect=AssertionError("No debe leerse el estado real")) as load_state, \
-             patch.object(bot, "guardar_estado",
-                          side_effect=AssertionError("No debe escribirse el estado real")) as save_state, \
-             patch.object(bot.requests, "get") as http_get, \
-             patch.object(bot.requests, "post") as http_post:
-
+        with (
+            patch.object(preview, "ARTISTAS", [artist]),
+            patch.object(bot, "buscar_lanzamientos_deezer",
+                         side_effect=fake_deezer_search) as discover_deezer,
+            patch.object(preview, "resolver_enlace_ytmusic",
+                         side_effect=fake_resolver) as resolve_inline,
+            patch.object(bot, "obtener_lanzamientos_artista",
+                         side_effect=AssertionError("YTM no es detector")),
+            patch.object(bot, "cargar_estado",
+                         side_effect=AssertionError("No debe leerse el estado real")),
+            patch.object(bot, "guardar_estado",
+                         side_effect=AssertionError("No debe escribirse el estado real")),
+            patch.object(bot.requests, "get") as http_get,
+            patch.object(bot.requests, "post") as http_post,
+        ):
             report = preview.ejecutar(
                 limite_resolver=10,
                 artista_nombre=None,
@@ -96,48 +77,16 @@ class FullSyntheticAuditFlowTests(unittest.TestCase):
             )
 
         self.assertEqual(report["modo"], "solo_lectura")
-        self.assertEqual(report["artistas_auditados"], ["Mauro y El Pitu"])
-        self.assertEqual(report["resumen"]["ytmusic_canciones_anio_actual"], 2)
+        self.assertEqual(report["reglas"]["fuente_deteccion"],
+                         "Deezer exclusivamente")
         self.assertEqual(report["resumen"]["deezer_canciones_anio_actual"], 2)
-        self.assertEqual(report["resumen"]["coincidencias_entre_fuentes"], 1)
-        self.assertEqual(report["resumen"]["canciones_solo_deezer"], 1)
-        self.assertEqual(report["resumen"]["canciones_solo_ytmusic"], 1)
-        self.assertEqual(report["resumen"]["muestra_resolver_intentada"], 1)
-        self.assertEqual(report["resumen"]["resoluciones"], {"coincidencia": 1})
-
-        # The old track remains because the new album's release year is 2026.
-        ytm_titles = {track["titulo"] for track in report["catalogos"]["ytmusic"]}
-        self.assertIn("Tema antiguo del disco", ytm_titles)
-        self.assertNotIn("Single antiguo", ytm_titles)
-        self.assertNotIn("Single antiguo", {
-            track["titulo"] for track in report["catalogos"]["deezer"]
-        })
-
-        self.assertEqual(len(report["coincidencias"]), 1)
-        self.assertEqual(report["coincidencias"][0]["deezer"]["id"], "deezer:mirala")
-        self.assertEqual(
-            [item["cancion"]["id"] for item in report["resoluciones_ytmusic"]],
-            ["deezer:remix"],
-        )
-        self.assertTrue(history_seen["object"].issuperset({"base:deezer:123456"}))
-        self.assertEqual(len(history_seen["object"]), 1)
-
-        self.assertFalse(report["garantias"]["telegram_contactado"])
-        self.assertFalse(report["garantias"]["estado_leido"])
-        self.assertFalse(report["garantias"]["estado_escrito"])
-        self.assertFalse(report["garantias"]["configuracion_produccion_modificada"])
-        self.assertFalse(report["garantias"]["buscar_deezer_produccion_activado"])
-
-        # Prove that the returned artifact is serializable as the JSON report.
-        encoded = json.dumps(report, ensure_ascii=False)
-        decoded = json.loads(encoded)
-        self.assertEqual(decoded["resumen"], report["resumen"])
-
-        discover_ytm.assert_called_once()
+        self.assertEqual(report["resumen"]["muestra_resolver_intentada"], 2)
+        self.assertEqual(report["resumen"]["resoluciones"], {"coincidencia": 2})
+        self.assertEqual(len(report["catalogos"]["deezer"]), 2)
+        self.assertNotIn("ytmusic", report["catalogos"])
+        self.assertFalse(report["garantias"]["ytmusic_usado_para_deteccion"])
         discover_deezer.assert_called_once()
-        resolve_preview.assert_called_once()
-        load_state.assert_not_called()
-        save_state.assert_not_called()
+        self.assertEqual(resolve_inline.call_count, 2)
         http_get.assert_not_called()
         http_post.assert_not_called()
 
