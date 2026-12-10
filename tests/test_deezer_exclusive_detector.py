@@ -162,6 +162,41 @@ class DeezerExclusiveDetectorTests(unittest.TestCase):
         self.assertEqual(candidates, [])
         self.assertEqual(fetch_tracks.call_count, 2)
 
+    def test_profile_dedup_ignores_punctuation_but_preserves_versions(self):
+        artist = {"nombre": "L Kimii", "deezer_id": "123"}
+        albums = [
+            {"id": 40, "title": "Cultura (Freestyle)", "release_date": "2026-07-03", "record_type": "single"},
+            {"id": 41, "title": "Cultura freestyle", "release_date": "2026-07-03", "record_type": "single"},
+            {"id": 42, "title": "Cultura freestyle Remix", "release_date": "2026-07-04", "record_type": "single"},
+        ]
+        first = {
+            "id": "deezer:401", "titulo": "Cultura (Freestyle)", "artistas": "L Kimii, DJ Conds",
+            "artista_monitorizado": "L Kimii", "anio": "2026", "fuente": "deezer",
+        }
+        punctuation_variant = {
+            **first, "id": "deezer:402", "titulo": "Cultura freestyle", "artistas": "L Kimii",
+        }
+        remix = {**first, "id": "deezer:403", "titulo": "Cultura freestyle - Remix"}
+        history = {"base:deezer:123"}
+
+        with (
+            patch.object(bot, "_albumes_deezer", return_value=albums),
+            patch.object(
+                bot,
+                "_canciones_de_album_deezer",
+                side_effect=[[first], [punctuation_variant], [remix]],
+            ),
+        ):
+            candidates = bot.buscar_lanzamientos_deezer(artist, history)
+
+        self.assertEqual(
+            [(song["id"], song["titulo"]) for song in candidates],
+            [
+                ("deezer:401", "Cultura (Freestyle)"),
+                ("deezer:403", "Cultura freestyle - Remix"),
+            ],
+        )
+
     def test_missing_deezer_id_does_not_fall_back_to_ytmusic(self):
         with patch.object(bot, "_albumes_deezer") as fetch:
             self.assertEqual(
