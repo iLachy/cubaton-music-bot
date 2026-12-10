@@ -2402,7 +2402,7 @@ def _canciones_de_album_deezer(
         ids_contribuyentes = {str(c.get("id")) for c in contribuyentes}
         if str(deezer_id) not in ids_contribuyentes:
             # Pista donde no participa el artista (p. ej. recopilatorios).
-            canciones_publicadas.add(cancion_id)
+            # No forma parte del historial de canciones monitorizadas.
             continue
 
         titulo = detalle_pista.get("title") or pista.get("title")
