@@ -2,13 +2,13 @@
 
 Bot de Telegram que monitoriza lanzamientos de música urbana cubana y los publica automáticamente en [@Cubaton_Music](https://t.me/Cubaton_Music).
 
-La fuente principal de detección es YouTube Music. Los previews se buscan primero en Apple Music y, si no están disponibles, en Deezer.
+Deezer es la única fuente de detección de lanzamientos y la única autoridad para sus fechas (`release_date`). YouTube Music se utiliza exclusivamente para resolver el botón inline (YTM primero y Deezer como respaldo). Los previews conservan el orden Apple Music → Deezer.
 
 ## Funcionamiento
 
 1. GitHub Actions inicia el bot por programación horaria o manualmente.
-2. El bot consulta los artistas configurados y detecta canciones nuevas.
-3. Obtiene los metadatos y prepara la portada y, cuando existe, un preview de audio.
+2. El bot consulta los catálogos Deezer de los artistas configurados y detecta canciones nuevas usando exclusivamente la fecha de lanzamiento de Deezer.
+3. Obtiene metadatos y portada de Deezer; intenta resolver un enlace YTM fiable para el botón inline y prepara el preview de audio (Apple Music → Deezer).
 4. Publica cada canción de forma secuencial:
    - Mensaje principal con portada y caption.
    - Mensaje independiente con el preview y el botón de escucha, cuando hay preview.
@@ -112,7 +112,6 @@ Edita `artists.py` y añade un diccionario a `ARTISTAS`:
 {
     "nombre": "Nombre del Artista",
     "deezer_id": "123456789",
-    "channel_id": "UCxxxxxxxxxxxxxxxxxxxxxx",
 }
 ```
 
