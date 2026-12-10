@@ -88,13 +88,14 @@ jobs:
                   f"Preflight no seguro: garantías ausentes={missing}; violadas={violated}"
               )
 
-          if bot.BUSCAR_EN_DEEZER is not False:
-              raise SystemExit("Preflight cancelado: BUSCAR_EN_DEEZER no está desactivado.")
+          if bot.BUSCAR_EN_DEEZER is not True:
+              raise SystemExit("Preflight cancelado: BUSCAR_EN_DEEZER no está activado en la configuración desplegada.")
 
-          print("PRECHECK OK: Telegram no contactado; estado solo leído; detector de producción desactivado.")
+          print("PRECHECK OK: detector habilitado en configuración; preflight sin ejecutar detección de producción, sin Telegram y con estado solo leído.")
           PY
 
       - name: Verify production files were not modified
+        if: always() && steps.state-before.outcome == 'success'
         env:
           EXPECTED_STATE_SHA256: ${{ steps.state-before.outputs.sha256 }}
         shell: bash
