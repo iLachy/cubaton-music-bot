@@ -218,91 +218,15 @@ def seleccionar_artistas(artistas: list[dict[str, Any]], nombre: str | None = No
     return seleccionados
 
 def ejecutar(limite_resolver: int = 40, artista_nombre: str | None = None, anio: int = 2026) -> dict[str, Any]:
-    anio_actual = anio
+    """Audita el enlace inline: candidatos Deezer y resolución YTM como prioridad."""
     originales = seleccionar_artistas(ARTISTAS, artista_nombre)
-    with redirect_stdout(io.StringIO()):
-        resueltos = bot.resolver_handles_artistas([dict(a) for a in originales])
-    por_nombre = {a["nombre"]: a for a in resueltos}
-
-    ytmusic = None
-    error_inicio_ytm = None
-    if any(_canales(a) for a in resueltos):
-        try:
-            ytmusic = bot.YTMusic()
-        except Exception as error:
-            error_inicio_ytm = f"{type(error).__name__}: {error}"
-
-    ytm_por_artista: dict[str, list[dict[str, Any]]] = defaultdict(list)
     deezer_por_artista: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    estado_ytm: dict[str, dict[str, Any]] = {}
     estado_deezer: dict[str, dict[str, Any]] = {}
-    total_ytm = 0
-    total_deezer = 0
-
-    # Historial temporal: marca cada fuente Deezer como inicializada sin
-    # leer, crear ni guardar el historial persistente del bot.
     historial_temporal: set[str] = set()
 
     for original in originales:
         nombre = original["nombre"]
-        artista = por_nombre.get(nombre, original)
-        canales = _canales(artista)
-        deezer_id = str(artista.get("deezer_id") or "").strip()
-
-        if canales and ytmusic is None:
-            estado_ytm[nombre] = {
-                "estado": "error_inicio_ytmusic",
-                "detalle": error_inicio_ytm or "No se pudo inicializar YTMusic.",
-                "canales": canales,
-                "canciones_anio_actual": 0,
-            }
-        elif canales:
-            captura = io.StringIO()
-            try:
-                with redirect_stdout(captura):
-                    canciones = bot.obtener_lanzamientos_artista(ytmusic, artista)
-                diagnosticos = _problemas_youtube(captura.getvalue())
-                actuales = [c for c in (canciones or []) if _es_del_anio(c, anio_actual)]
-                unicas = {}
-                for cancion in actuales:
-                    unicas.setdefault(
-                        cancion.get("id") or bot.clave_base_cancion(cancion),
-                        cancion,
-                    )
-                actuales = list(unicas.values())
-                ytm_por_artista[nombre].extend(actuales)
-                total_ytm += len(actuales)
-                estado_ytm[nombre] = {
-                    "estado": (
-                        "catalogo_incompleto" if diagnosticos
-                        else "ok" if actuales
-                        else "sin_lanzamientos_del_anio"
-                    ),
-                    "canales": canales,
-                    "canciones_anio_actual": len(actuales),
-                    "diagnosticos": diagnosticos[:20],
-                    "diagnosticos_adicionales": max(0, len(diagnosticos) - 20),
-                }
-            except Exception as error:
-                estado_ytm[nombre] = {
-                    "estado": "error",
-                    "canales": canales,
-                    "canciones_anio_actual": 0,
-                    "detalle": f"{type(error).__name__}: {error}",
-                }
-        elif original.get("handle") and nombre not in por_nombre:
-            estado_ytm[nombre] = {
-                "estado": "error_handle_no_resuelto",
-                "canales": [],
-                "canciones_anio_actual": 0,
-            }
-        else:
-            estado_ytm[nombre] = {
-                "estado": "pendiente_sin_canal_youtube",
-                "canales": [],
-                "canciones_anio_actual": 0,
-            }
-
+        deezer_id = str(original.get("deezer_id") or "").strip()
         if not deezer_id:
             estado_deezer[nombre] = {
                 "estado": "sin_deezer_id",
@@ -311,35 +235,35 @@ def ejecutar(limite_resolver: int = 40, artista_nombre: str | None = None, anio:
             continue
 
         historial_temporal.add(f"base:deezer:{deezer_id}")
-        captura_deezer = io.StringIO()
+        captura = io.StringIO()
         try:
-            with redirect_stdout(captura_deezer):
-                canciones_dz = bot.buscar_lanzamientos_deezer(
-                    artista,
+            with redirect_stdout(captura):
+                canciones = bot.buscar_lanzamientos_deezer(
+                    original,
                     historial_temporal,
                 )
-            errores_dz = _problemas_deezer(captura_deezer.getvalue())
-            actuales_dz = [
-                c for c in (canciones_dz or []) if _es_del_anio(c, anio_actual)
+            errores = _problemas_deezer(captura.getvalue())
+            actuales = [
+                c for c in (canciones or [])
+                if _es_del_anio(c, anio)
             ]
-            unicas_dz = {}
-            for cancion in actuales_dz:
-                unicas_dz.setdefault(
+            unicas = {}
+            for cancion in actuales:
+                unicas.setdefault(
                     cancion.get("id") or bot.clave_base_cancion(cancion),
                     cancion,
                 )
-            actuales_dz = list(unicas_dz.values())
-            deezer_por_artista[nombre].extend(actuales_dz)
-            total_deezer += len(actuales_dz)
+            actuales = list(unicas.values())
+            deezer_por_artista[nombre].extend(actuales)
             estado_deezer[nombre] = {
                 "estado": (
-                    "error_catalogo" if errores_dz
-                    else "ok" if actuales_dz
+                    "error_catalogo" if errores
+                    else "ok" if actuales
                     else "sin_lanzamientos_del_anio"
                 ),
-                "canciones_anio_actual": len(actuales_dz),
-                "diagnosticos": errores_dz[:20],
-                "diagnosticos_adicionales": max(0, len(errores_dz) - 20),
+                "canciones_anio_actual": len(actuales),
+                "diagnosticos": errores[:20],
+                "diagnosticos_adicionales": max(0, len(errores) - 20),
             }
         except Exception as error:
             estado_deezer[nombre] = {
@@ -348,24 +272,23 @@ def ejecutar(limite_resolver: int = 40, artista_nombre: str | None = None, anio:
                 "detalle": f"{type(error).__name__}: {error}",
             }
 
-    canciones_ytm = [c for grupo in ytm_por_artista.values() for c in grupo]
-    canciones_deezer = [c for grupo in deezer_por_artista.values() for c in grupo]
-    comparacion = comparar_catalogos(canciones_ytm, canciones_deezer)
-    resumen_global_ytm = resumir_catalogo_global(canciones_ytm)
+    canciones_deezer = [
+        cancion
+        for grupo in deezer_por_artista.values()
+        for cancion in grupo
+    ]
     resumen_global_deezer = resumir_catalogo_global(canciones_deezer)
     muestra = seleccionar_muestra_resolver(
-        comparacion["solo_deezer"],
+        canciones_deezer,
         max(0, limite_resolver),
     )
 
     pruebas_resolver = []
     for cancion in muestra:
-        nombre = str(cancion.get("artista_monitorizado") or "")
         try:
             resultado = resolver_enlace_ytmusic(cancion)
             pruebas_resolver.append({
                 "cancion": _resumen_cancion(cancion),
-                "estado_catalogo_ytmusic": estado_ytm.get(nombre, {}).get("estado"),
                 "resolucion": resultado.get("resolucion_ytmusic", "sin_dato"),
                 "enlace_final": resultado.get("boton_url") or resultado.get("youtube_url"),
                 "enlace_deezer_conservado": resultado.get("deezer_url") or cancion.get("boton_url"),
@@ -376,7 +299,6 @@ def ejecutar(limite_resolver: int = 40, artista_nombre: str | None = None, anio:
         except Exception as error:
             pruebas_resolver.append({
                 "cancion": _resumen_cancion(cancion),
-                "estado_catalogo_ytmusic": estado_ytm.get(nombre, {}).get("estado"),
                 "resolucion": "error_no_controlado",
                 "error": f"{type(error).__name__}: {error}",
             })
@@ -384,64 +306,42 @@ def ejecutar(limite_resolver: int = 40, artista_nombre: str | None = None, anio:
     return {
         "modo": "solo_lectura",
         "fecha_utc": datetime.now(timezone.utc).isoformat(),
-        "anio_comparado": anio_actual,
+        "anio_comparado": anio,
         "artistas_configurados": len(originales),
         "artista_solicitado": artista_nombre,
         "artistas_auditados": [a["nombre"] for a in originales],
         "reglas": {
-            "fuentes": ["YouTube Music", "Deezer"],
-            "comparacion": "artista monitorizado + título normalizado sin feat",
-            "conteos": "los totales originales son asociaciones por artista; catalogos_globales separa IDs únicos y asociaciones repetidas",
-            "resolver": "canciones Deezer sin coincidencia en catálogo YTM; máximo el límite configurado, sin repetir IDs",
+            "fuente_deteccion": "Deezer exclusivamente",
+            "fuente_fecha": "Deezer release_date exclusivamente",
+            "boton_inline": "YouTube Music primero si la coincidencia es fiable; Deezer como respaldo",
             "historial": "set temporal en memoria; nunca se lee ni guarda state/releases.json",
             "telegram": "no se llama a Telegram ni a funciones de publicación",
         },
         "resumen": {
-            "ytmusic_canciones_anio_actual": total_ytm,
-            "deezer_canciones_anio_actual": total_deezer,
-            "ytmusic_pistas_unicas_por_id": resumen_global_ytm["pistas_unicas_por_id"],
-            "ytmusic_asociaciones_duplicadas_por_id": resumen_global_ytm["asociaciones_duplicadas_por_id"],
+            "deezer_canciones_anio_actual": len(canciones_deezer),
             "deezer_pistas_unicas_por_id": resumen_global_deezer["pistas_unicas_por_id"],
             "deezer_asociaciones_duplicadas_por_id": resumen_global_deezer["asociaciones_duplicadas_por_id"],
             "deezer_ids_compartidos_entre_artistas": resumen_global_deezer["ids_compartidos_entre_artistas"],
-            "coincidencias_entre_fuentes": len(comparacion["coincidencias"]),
-            "canciones_solo_deezer": len(comparacion["solo_deezer"]),
-            "canciones_solo_ytmusic": len(comparacion["solo_ytmusic"]),
             "muestra_resolver_intentada": len(pruebas_resolver),
             "resoluciones": dict(Counter(x["resolucion"] for x in pruebas_resolver)),
-            "estados_ytmusic": dict(Counter(x["estado"] for x in estado_ytm.values())),
             "estados_deezer": dict(Counter(x["estado"] for x in estado_deezer.values())),
         },
-        "catalogos_globales": {
-            "ytmusic": resumen_global_ytm,
-            "deezer": resumen_global_deezer,
-        },
+        "catalogos_globales": {"deezer": resumen_global_deezer},
         "artistas": {
-            nombre: {"ytmusic": estado_ytm.get(nombre), "deezer": estado_deezer.get(nombre)}
+            nombre: {"deezer": estado_deezer.get(nombre)}
             for nombre in [a["nombre"] for a in originales]
         },
         "catalogos": {
-            "ytmusic": [_resumen_cancion(c) for c in canciones_ytm],
             "deezer": [_resumen_cancion(c) for c in canciones_deezer],
         },
-        "coincidencias": comparacion["coincidencias"][:200],
-        "coincidencias_adicionales": max(0, len(comparacion["coincidencias"]) - 200),
-        "canciones_solo_ytmusic": [
-            _resumen_cancion(c) for c in comparacion["solo_ytmusic"][:200]
-        ],
-        "canciones_solo_ytmusic_adicionales": max(
-            0, len(comparacion["solo_ytmusic"]) - 200
-        ),
         "resoluciones_ytmusic": pruebas_resolver,
-        "canciones_solo_deezer_no_probadas": max(
-            0, len(comparacion["solo_deezer"]) - len(muestra)
-        ),
         "garantias": {
             "telegram_contactado": False,
             "estado_leido": False,
             "estado_escrito": False,
             "configuracion_produccion_modificada": False,
-            "buscar_deezer_produccion_activado": False,
+            "busqueda_deezer_produccion_activada": False,
+            "ytmusic_usado_para_deteccion": False,
         },
     }
 
