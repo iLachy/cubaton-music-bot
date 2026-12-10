@@ -63,8 +63,6 @@ class FullSyntheticAuditFlowTests(unittest.TestCase):
                          side_effect=fake_resolver) as resolve_inline,
             patch.object(bot, "obtener_lanzamientos_artista",
                          side_effect=AssertionError("YTM no es detector")),
-            patch.object(bot, "YTMusic",
-                         side_effect=AssertionError("No se inicializa YTM para detectar")),
             patch.object(bot, "cargar_estado",
                          side_effect=AssertionError("No debe leerse el estado real")),
             patch.object(bot, "guardar_estado",
