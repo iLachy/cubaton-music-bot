@@ -72,7 +72,7 @@ BUSCAR_COLABORACIONES = False
 # YouTube Music). Requiere "deezer_id" en cada artista.
 # La primera vez que se lee cada artista, todo lo existente se registra
 # sin publicar.
-BUSCAR_EN_DEEZER = False
+BUSCAR_EN_DEEZER = True
 
 DEEZER_API = "https://api.deezer.com"
 
