@@ -2488,9 +2488,9 @@ def buscar_lanzamientos_deezer(
     """
     Detecta exclusivamente pistas del año UTC vigente desde Deezer.
 
-    releases.json contiene únicamente IDs de pistas Deezer. Las fechas de
-    lanzamiento de los álbumes Deezer determinan el año; no se guardan claves
-    de título, marcadores de álbum ni historiales de años anteriores.
+    releases.json conserva IDs de pistas del año vigente y una caché separada
+    de álbumes procesados por perfil. La fecha release_date de Deezer determina
+    el año; no se guardan claves de título ni historiales de años anteriores.
     """
     deezer_id = str(artista.get("deezer_id") or "").strip()
     if not deezer_id:
