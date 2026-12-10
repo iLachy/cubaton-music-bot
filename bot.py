@@ -10,7 +10,6 @@ from io import BytesIO
 
 import requests
 from PIL import Image
-from ytmusicapi import YTMusic
 
 from config import (
     TELEGRAM_BOT_TOKEN,
