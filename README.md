@@ -114,7 +114,7 @@ Edita `artists.py` y añade un diccionario a `ARTISTAS`:
 }
 ```
 
-`deezer_id` es necesario para que el artista pueda ser monitorizado. Los antiguos campos de canal de YouTube Music ya no participan en la detección.
+`deezer_id` es necesario para la detección automática. Un artista sin perfil Deezer verificado permanece en el roster y se marca para revisión manual; nunca se le asigna un perfil dudoso ni se usa YouTube Music como detector alternativo. Los antiguos campos de canal de YouTube Music no participan en la detección.
 
 En la primera creación de línea base, el bot registra los álbumes existentes y las identidades de las pistas de los álbumes del año vigente sin publicarlos. Al migrar un historial anterior, revisa los lanzamientos Deezer del año vigente para no perder novedades.
 
