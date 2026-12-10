@@ -64,7 +64,8 @@ class DiscoveryAuditTests(unittest.TestCase):
                 audit_discovery.ejecutar_auditoria()
 
         discover.assert_not_called()
-        self.assertIn("SIN DEEZER ID", output.getvalue())
+        self.assertIn("REVISIÓN MANUAL", output.getvalue())
+        self.assertIn("Artistas pendientes de revisión manual (sin Deezer): 1", output.getvalue())
 
 
 if __name__ == "__main__":
