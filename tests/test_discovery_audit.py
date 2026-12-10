@@ -36,7 +36,7 @@ class DiscoveryAuditTests(unittest.TestCase):
             ),
             patch.object(
                 audit_discovery.bot,
-                "YTMusic",
+                "obtener_lanzamientos_artista",
                 side_effect=AssertionError("YTM no es detector"),
             ),
         ):
