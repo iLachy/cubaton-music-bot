@@ -88,10 +88,8 @@ class BaselinePreviewTests(unittest.TestCase):
         ):
             output = io.StringIO()
             with redirect_stdout(output):
-                with self.assertRaises(SystemExit) as error:
-                    baseline_preview.ejecutar()
+                baseline_preview.ejecutar()
 
-        self.assertIsNone(error.exception.code)
         self.assertIn('"estado": "revision_manual"', output.getvalue())
         self.assertIn('"motivo": "sin_perfil_deezer"', output.getvalue())
         self.assertIn('"artistas_revision_manual": 1', output.getvalue())
