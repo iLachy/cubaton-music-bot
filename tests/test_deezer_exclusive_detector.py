@@ -61,10 +61,50 @@ class DeezerExclusiveDetectorTests(unittest.TestCase):
 
         self.assertEqual(candidates, [])
         self.assertIn("deezer:album:1", history)
+        self.assertIn("deezer:baseline:album:1", history)
         self.assertIn("deezer:album:2", history)
         self.assertIn("deezer:101", history)
         self.assertIn("base:deezer:123", history)
-        self.assertEqual(fetch_tracks.call_count, 2)
+        fetch_tracks.assert_called_once()
+
+    def test_only_deezer_release_date_controls_year_eligibility(self):
+        artist = {"nombre": "Artista", "deezer_id": "123"}
+        albums = [
+            {
+                "id": 10,
+                "title": "Fecha vieja aunque YTM diga 2026",
+                "release_date": "2025-11-30",
+                "year": "2026",
+                "record_type": "single",
+            },
+            {
+                "id": 11,
+                "title": "Fecha actual aunque YTM diga 2025",
+                "release_date": "2026-12-01",
+                "year": "2025",
+                "record_type": "single",
+            },
+        ]
+        history = {"base:deezer:123"}
+        track = {
+            "id": "deezer:111",
+            "titulo": "Tema actual",
+            "artistas": "Artista",
+            "artista_monitorizado": "Artista",
+            "anio": "2026",
+            "tipo": "Single",
+            "fuente": "deezer",
+        }
+
+        with (
+            patch.object(bot, "_albumes_deezer", return_value=albums),
+            patch.object(bot, "_canciones_de_album_deezer", return_value=[track]) as fetch_tracks,
+        ):
+            candidates = bot.buscar_lanzamientos_deezer(artist, history)
+
+        self.assertEqual([song["id"] for song in candidates], ["deezer:111"])
+        self.assertEqual(fetch_tracks.call_count, 1)
+        self.assertIn("deezer:album:10", history)
 
     def test_missing_deezer_id_does_not_fall_back_to_ytmusic(self):
         with patch.object(bot, "_albumes_deezer") as fetch:
