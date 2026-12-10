@@ -40,7 +40,7 @@ class BaselinePreviewTests(unittest.TestCase):
             patch.object(baseline_preview.bot, "_albumes_deezer", return_value=albums),
             patch.object(baseline_preview.bot, "_canciones_de_album_deezer",
                          return_value=tracks) as fetch_tracks,
-            patch.object(baseline_preview.bot, "YTMusic",
+            patch.object(baseline_preview.bot, "obtener_lanzamientos_artista",
                          side_effect=AssertionError("YTM no se usa para detectar")),
             patch.object(baseline_preview.bot, "cargar_estado",
                          side_effect=AssertionError("No se lee estado persistente")),
