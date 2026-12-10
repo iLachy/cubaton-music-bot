@@ -140,7 +140,7 @@ def ejecutar():
         },
     }
 
-    print("\\nRESUMEN POR ARTISTA")
+    print("\nRESUMEN POR ARTISTA")
     for item in resumen:
         if item["estado"] == "ok":
             seleccion = item["seleccion"]
@@ -152,10 +152,10 @@ def ejecutar():
         else:
             print(f"- {item['artista']}: {item['estado']}")
 
-    print("\\nINFORME_JSON_BEGIN")
+    print("\nINFORME_JSON_BEGIN")
     print(json.dumps(informe, ensure_ascii=False, indent=2))
     print("INFORME_JSON_END")
-    print("\\nNo se contactó Telegram. No se leyó ni modificó ningún estado.")
+    print("\nNo se contactó Telegram. No se leyó ni modificó ningún estado.")
     if errores:
         raise SystemExit(1)
 
