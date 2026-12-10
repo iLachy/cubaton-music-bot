@@ -9,7 +9,7 @@ on:
         default: ""
         type: string
       max_resolver_candidates:
-        description: "Máximo de canciones Deezer a probar con el resolver (una por artista)"
+        description: "Máximo de canciones Deezer a probar con el resolver"
         required: false
         default: "40"
         type: string
@@ -45,16 +45,65 @@ jobs:
           python -m py_compile bot.py release_link_resolver.py youtube_music_search.py source_integration_preview.py
           python -m unittest discover -s tests -v
 
-      - name: Audit Deezer candidates and resolve inline links (read-only)
+      - name: Snapshot production state before preflight
+        id: state-before
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f state/releases.json
+          echo "sha256=$(sha256sum state/releases.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Run Deezer preflight without Telegram or state writes
         env:
           MAX_RESOLVER_CANDIDATES: ${{ inputs.max_resolver_candidates }}
           ARTIST: ${{ inputs.artist }}
+        shell: bash
         run: |
-          set -o pipefail
+          set -euo pipefail
           python source_integration_preview.py \
             --artist "$ARTIST" \
             --max-resolver-candidates "$MAX_RESOLVER_CANDIDATES" \
             --output source-integration-report.json | tee "$GITHUB_STEP_SUMMARY"
+
+          python - <<'PY'
+          import json
+          import bot
+
+          with open("source-integration-report.json", encoding="utf-8") as handle:
+              report = json.load(handle)
+
+          guarantees = report.get("garantias", {})
+          required_true = ("estado_leido", "estado_leido_solo_lectura")
+          required_false = (
+              "telegram_contactado",
+              "estado_escrito",
+              "configuracion_produccion_modificada",
+              "busqueda_deezer_produccion_activada",
+              "ytmusic_usado_para_deteccion",
+          )
+          missing = [key for key in required_true if guarantees.get(key) is not True]
+          violated = [key for key in required_false if guarantees.get(key) is not False]
+          if missing or violated:
+              raise SystemExit(
+                  f"Preflight no seguro: garantías ausentes={missing}; violadas={violated}"
+              )
+
+          if bot.BUSCAR_EN_DEEZER is not False:
+              raise SystemExit("Preflight cancelado: BUSCAR_EN_DEEZER no está desactivado.")
+
+          print("PRECHECK OK: Telegram no contactado; estado solo leído; detector de producción desactivado.")
+          PY
+
+      - name: Verify production files were not modified
+        env:
+          EXPECTED_STATE_SHA256: ${{ steps.state-before.outputs.sha256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          ACTUAL_STATE_SHA256="$(sha256sum state/releases.json | cut -d' ' -f1)"
+          test "$ACTUAL_STATE_SHA256" = "$EXPECTED_STATE_SHA256"
+          git diff --exit-code -- config.py state/releases.json state/telegram_messages.json
+          echo "Estado anual, estado de Telegram y configuración de producción permanecen intactos."
 
       - name: Upload integration report
         if: always()
