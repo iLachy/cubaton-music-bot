@@ -219,8 +219,9 @@ def seleccionar_artistas(artistas: list[dict[str, Any]], nombre: str | None = No
         raise ValueError(f"Artista no configurado: {nombre}. Disponibles: {disponibles}")
     return seleccionados
 
-def ejecutar(limite_resolver: int = 40, artista_nombre: str | None = None, anio: int = 2026) -> dict[str, Any]:
+def ejecutar(limite_resolver: int = 40, artista_nombre: str | None = None, anio: int | None = None) -> dict[str, Any]:
     """Audita el enlace inline: candidatos Deezer y resolución YTM como prioridad."""
+    anio = anio or datetime.now(timezone.utc).year
     originales = seleccionar_artistas(ARTISTAS, artista_nombre)
     deezer_por_artista: dict[str, list[dict[str, Any]]] = defaultdict(list)
     estado_deezer: dict[str, dict[str, Any]] = {}
@@ -355,8 +356,8 @@ def main() -> None:
         help="Nombre de un artista del catálogo; si se omite, audita todos.",
     )
     parser.add_argument(
-        "--year", type=int, default=2026, choices=(2026,),
-        help="Año auditado (solo 2026).",
+        "--year", type=int, default=None,
+        help="Año auditado; por defecto el año UTC actual.",
     )
     parser.add_argument(
         "--max-resolver-candidates",
