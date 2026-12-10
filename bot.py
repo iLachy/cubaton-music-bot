@@ -163,18 +163,16 @@ def clave_cancion(cancion):
     return f"k:{artistas}|{titulo}"
 
 
-ESTADO_VERSION = 2
+ESTADO_VERSION = 3
 
 
 def cargar_estado():
     """
-    Carga el estado de canciones publicadas.
+    Carga el estado anual de pistas Deezer ya conocidas/publicadas.
 
-    Solo devuelve None cuando el archivo no existe (primera ejecución).
-    Un archivo corrupto, incompatible o mal formado detiene el bot:
-    nunca se reconstruye una línea base sobre un estado dudoso.
+    Un archivo ausente solo inicia la primera línea base. Los formatos
+    incompatibles o mal formados detienen el bot para evitar republicaciones.
     """
-
     if not os.path.exists(STATE_FILE):
         return None
 
@@ -188,10 +186,7 @@ def cargar_estado():
         ) from error
 
     if not isinstance(estado, dict):
-        raise RuntimeError(
-            f"El estado {STATE_FILE} no contiene un objeto JSON."
-        )
-
+        raise RuntimeError(f"El estado {STATE_FILE} no contiene un objeto JSON.")
     if estado.get("version") != ESTADO_VERSION:
         raise RuntimeError(
             f"Versión de estado incompatible en {STATE_FILE}: "
@@ -199,33 +194,50 @@ def cargar_estado():
             "No se reconstruirá automáticamente la línea base."
         )
 
-    canciones = estado.get("canciones")
-    if not isinstance(canciones, list):
+    anio = estado.get("year")
+    if not isinstance(anio, int) or anio < 2000:
+        raise RuntimeError(f"El campo 'year' de {STATE_FILE} no es válido.")
+
+    tracks = estado.get("tracks")
+    if not isinstance(tracks, list):
+        raise RuntimeError(f"El campo 'tracks' de {STATE_FILE} no es una lista.")
+    if any(
+        not isinstance(item, str)
+        or not re.fullmatch(r"deezer:\d+", item)
+        for item in tracks
+    ):
         raise RuntimeError(
-            f"El campo 'canciones' de {STATE_FILE} no es una lista."
+            f"El estado {STATE_FILE} contiene identificadores Deezer inválidos."
         )
 
-    if any(not isinstance(item, str) or not item for item in canciones):
+    albums = estado.get("albums")
+    if not isinstance(albums, list) or any(
+        not isinstance(item, str) or not re.fullmatch(r"\d+:\d+", item)
+        for item in albums
+    ):
         raise RuntimeError(
-            f"El estado {STATE_FILE} contiene claves de canción inválidas."
+            f"El estado {STATE_FILE} contiene IDs de álbum inválidos."
         )
 
     return {
         "version": ESTADO_VERSION,
-        "canciones": set(canciones),
+        "year": anio,
+        "tracks": set(tracks),
+        "albums": set(albums),
     }
 
 
 def guardar_estado(estado):
     """Guarda state/releases.json mediante reemplazo atómico."""
-
     carpeta = os.path.dirname(STATE_FILE)
     if carpeta:
         os.makedirs(carpeta, exist_ok=True)
 
     datos = {
         "version": ESTADO_VERSION,
-        "canciones": sorted(set(estado["canciones"])),
+        "year": int(estado.get("year") or datetime.now(timezone.utc).year),
+        "tracks": sorted(set(estado["tracks"])),
+        "albums": sorted(set(estado.get("albums", set()))),
     }
 
     directorio = carpeta or "."
@@ -2221,6 +2233,7 @@ def crear_linea_base():
     print()
 
     canciones_registradas = set()
+    albumes_registrados = set()
     artistas_sin_deezer = []
 
     for numero, artista in enumerate(ARTISTAS, start=1):
@@ -2235,6 +2248,7 @@ def crear_linea_base():
             artista,
             canciones_registradas,
             crear_base=True,
+            albumes_procesados=albumes_registrados,
         )
         print(
             f"  Identificadores añadidos a la línea base: "
@@ -2243,7 +2257,9 @@ def crear_linea_base():
 
     estado = {
         "version": ESTADO_VERSION,
-        "canciones": canciones_registradas,
+        "year": datetime.now(timezone.utc).year,
+        "tracks": canciones_registradas,
+        "albums": albumes_registrados,
     }
     guardar_estado(estado)
 
@@ -2386,7 +2402,7 @@ def _canciones_de_album_deezer(
         ids_contribuyentes = {str(c.get("id")) for c in contribuyentes}
         if str(deezer_id) not in ids_contribuyentes:
             # Pista donde no participa el artista (p. ej. recopilatorios).
-            canciones_publicadas.add(cancion_id)
+            # No forma parte del historial de canciones monitorizadas.
             continue
 
         titulo = detalle_pista.get("title") or pista.get("title")
@@ -2463,13 +2479,34 @@ def _deduplicar_pistas_del_perfil_deezer(canciones, titulos_vistos, ids_vistos):
     return resultado
 
 
-def buscar_lanzamientos_deezer(artista, canciones_publicadas, crear_base=False):
-    """
-    Fuente exclusiva de detección: catálogo de lanzamientos de Deezer.
+def _es_lanzamiento_deezer_del_anio(cancion, anio):
+    """Solo considera reanudables pendientes con fecha fiable de Deezer del año."""
+    if not isinstance(cancion, dict):
+        return False
+    if str(cancion.get("fuente") or "").casefold() != "deezer":
+        return False
+    try:
+        fecha = datetime.strptime(
+            str(cancion.get("fecha_lanzamiento_deezer") or "")[:10],
+            "%Y-%m-%d",
+        )
+    except ValueError:
+        return False
+    return fecha.year == anio
 
-    release_date del álbum Deezer gobierna la elegibilidad. Los marcadores
-    deezer:baseline:album:* distinguen álbumes presentes al crear la línea
-    base de marcadores heredados que pudieron omitir canciones en la migración.
+
+def buscar_lanzamientos_deezer(
+    artista,
+    canciones_publicadas,
+    crear_base=False,
+    albumes_procesados=None,
+):
+    """
+    Detecta exclusivamente pistas del año UTC vigente desde Deezer.
+
+    releases.json conserva IDs de pistas del año vigente y una caché separada
+    de álbumes procesados por perfil. La fecha release_date de Deezer determina
+    el año; no se guardan claves de título ni historiales de años anteriores.
     """
     deezer_id = str(artista.get("deezer_id") or "").strip()
     if not deezer_id:
@@ -2477,16 +2514,14 @@ def buscar_lanzamientos_deezer(artista, canciones_publicadas, crear_base=False):
         return []
 
     nombre = artista["nombre"]
-    marca_base = f"base:deezer:{deezer_id}"
-    primera_pasada = marca_base not in canciones_publicadas
     albumes = _albumes_deezer(deezer_id)
     if albumes is None:
         print(f"  Deezer: no se pudo leer el catálogo de {nombre}; se reintentará.")
         return []
 
-    hoy = datetime.now(timezone.utc).date()
+    anio_actual = datetime.now(timezone.utc).year
+    albumes_procesados = albumes_procesados if albumes_procesados is not None else set()
     candidatas = []
-    registrados = 0
     titulos_perfil_vistos = set()
     ids_perfil_vistos = set()
 
@@ -2495,10 +2530,9 @@ def buscar_lanzamientos_deezer(artista, canciones_publicadas, crear_base=False):
             continue
 
         album_id = str(album["id"])
-        marca_album = f"deezer:album:{album_id}"
-        marca_baseline = f"deezer:baseline:album:{album_id}"
-        marca_procesado = f"deezer:processed:album:{album_id}"
-
+        album_key = f"{deezer_id}:{album_id}"
+        if album_key in albumes_procesados:
+            continue
         try:
             fecha = datetime.strptime(
                 str(album.get("release_date") or "")[:10],
@@ -2511,57 +2545,7 @@ def buscar_lanzamientos_deezer(artista, canciones_publicadas, crear_base=False):
             )
             continue
 
-        if fecha > hoy:
-            continue
-
-        if crear_base:
-            if marca_album in canciones_publicadas:
-                continue
-            if fecha.year < hoy.year:
-                canciones_publicadas.add(marca_album)
-                registrados += 1
-                continue
-
-            # Para álbumes del año vigente se registran IDs y claves de pista
-            # en memoria, sin resolver previews ni publicar.
-            if fecha.year == hoy.year:
-                canciones_album = _canciones_de_album_deezer(
-                    nombre,
-                    deezer_id,
-                    album_id,
-                    album,
-                    canciones_publicadas,
-                    incluir_publicadas=True,
-                )
-                if canciones_album is None:
-                    continue
-                canciones_album = _deduplicar_pistas_del_perfil_deezer(
-                    canciones_album,
-                    titulos_perfil_vistos,
-                    ids_perfil_vistos,
-                )
-                for cancion in canciones_album:
-                    canciones_publicadas.add(cancion["id"])
-                    registrar_claves_cancion(canciones_publicadas, cancion)
-                canciones_publicadas.add(marca_album)
-                canciones_publicadas.add(marca_baseline)
-                registrados += 1
-            continue
-
-        if fecha.year < hoy.year:
-            canciones_publicadas.add(marca_album)
-            continue
-
-        if fecha.year > hoy.year:
-            continue
-
-        # Una línea base nueva ya registró las pistas del álbum actual.
-        if marca_baseline in canciones_publicadas:
-            continue
-
-        # No se omite por el marcador heredado deezer:album:*: versiones
-        # anteriores pudieron marcar el álbum sin registrar sus pistas.
-        if marca_procesado in canciones_publicadas:
+        if fecha.year != anio_actual or fecha > datetime.now(timezone.utc).date():
             continue
 
         canciones_album = _canciones_de_album_deezer(
@@ -2575,32 +2559,37 @@ def buscar_lanzamientos_deezer(artista, canciones_publicadas, crear_base=False):
         if canciones_album is None:
             continue
 
-        if canciones_album:
-            canciones_album = _deduplicar_pistas_del_perfil_deezer(
-                canciones_album,
-                titulos_perfil_vistos,
-                ids_perfil_vistos,
-            )
-            candidatas.extend(
+        canciones_album = _deduplicar_pistas_del_perfil_deezer(
+            canciones_album,
+            titulos_perfil_vistos,
+            ids_perfil_vistos,
+        )
+
+        ids_album = [cancion["id"] for cancion in canciones_album]
+        for cancion in canciones_album:
+            cancion["_deezer_album_id"] = album_id
+            cancion["_deezer_album_key"] = album_key
+            cancion["_deezer_album_track_ids"] = ids_album
+
+        if crear_base:
+            for cancion in canciones_album:
+                canciones_publicadas.add(cancion["id"])
+            albumes_procesados.add(album_key)
+        else:
+            nuevas = [
                 cancion
                 for cancion in canciones_album
                 if cancion["id"] not in canciones_publicadas
-            )
-        else:
-            canciones_publicadas.add(marca_album)
-            canciones_publicadas.add(marca_procesado)
-
-    canciones_publicadas.add(marca_base)
+            ]
+            if nuevas:
+                candidatas.extend(nuevas)
+            else:
+                albumes_procesados.add(album_key)
 
     if crear_base:
         print(
-            f"  Deezer: línea base de {nombre}, "
-            f"{registrados} lanzamiento(s) registrados."
-        )
-    elif primera_pasada:
-        print(
-            f"  Deezer: migración de historial para {nombre}; "
-            f"{len(candidatas)} canción(es) del año vigente evaluadas."
+            f"  Deezer: línea base de {nombre}; "
+            f"{len(canciones_publicadas)} ID(s) acumulados."
         )
     elif candidatas:
         print(f"  Deezer: {len(candidatas)} canción(es) candidata(s) para {nombre}.")
@@ -2680,6 +2669,7 @@ def main():
         log.critical("Estado de lanzamientos no seguro: %s", error)
         raise SystemExit(1)
 
+    anio_actual = datetime.now(timezone.utc).year
     if estado is None:
         if publication_state.data.get("songs"):
             log.critical(
@@ -2688,19 +2678,27 @@ def main():
                 STATE_FILE,
             )
             raise SystemExit(1)
-
         crear_linea_base()
         return
 
-    canciones_publicadas = estado["canciones"]
+    if estado["year"] != anio_actual:
+        log.info(
+            "La línea base corresponde a %s; se creará la línea base de %s.",
+            estado["year"],
+            anio_actual,
+        )
+        crear_linea_base()
+        return
+
+    canciones_publicadas = estado["tracks"]
+    albumes_procesados = estado["albums"]
 
 
     print()
 
     print(
-        "Canciones registradas "
-        "actualmente: "
-        f"{len(canciones_publicadas)}"
+        "IDs Deezer registrados para "
+        f"{estado['year']}: {len(canciones_publicadas)}"
     )
 
     print()
@@ -2710,6 +2708,7 @@ def main():
     # ========================================================
 
     tamano_estado_inicial = len(canciones_publicadas)
+    tamano_albumes_inicial = len(albumes_procesados)
 
     nuevas_canciones = []
 
@@ -2734,18 +2733,13 @@ def main():
             canciones = buscar_lanzamientos_deezer(
                 artista,
                 canciones_publicadas,
+                albumes_procesados=albumes_procesados,
             )
         else:
             print(
                 "  Detector Deezer desactivado por configuración; "
                 "no se consulta YouTube Music como alternativa."
             )
-
-        # Registra la clave (artista + título) de las canciones ya
-        # conocidas, para reconocerlas si reaparecen con otro ID.
-        for cancion in canciones:
-            if cancion.get("id") in canciones_publicadas:
-                registrar_claves_cancion(canciones_publicadas, cancion)
 
         # Aplicar la política anual antes de preparar fuentes nuevas:
         # así los lanzamientos antiguos tampoco se registran como históricos
@@ -2787,50 +2781,18 @@ def main():
 
         for cancion in canciones:
 
-            cancion_id = cancion[
-                "id"
-            ]
+            cancion_id = cancion["id"]
 
-            # Ya publicada
-            if (
-                cancion_id
-                in canciones_publicadas
-            ):
+            # releases.json solo conserva IDs Deezer; los títulos no se
+            # convierten en identidades persistentes.
+            if cancion_id in canciones_publicadas:
                 continue
 
-            # Duplicada en esta ejecución
-            if (
-                cancion_id
-                in detectadas_en_esta_ejecucion
-            ):
+            # Evita repetir el mismo ID si aparece en varios perfiles.
+            if cancion_id in detectadas_en_esta_ejecucion:
                 continue
 
-            clave = clave_cancion(cancion)
-            clave_base = clave_base_cancion(cancion)
-
-            # Misma canción con otro ID o desde otra fuente
-            if (
-                clave in canciones_publicadas
-                or clave_base in canciones_publicadas
-                or clave in detectadas_en_esta_ejecucion
-                or clave_base in detectadas_en_esta_ejecucion
-            ):
-                print(
-                    "  Omitida (misma canción con otro ID): "
-                    f"{cancion['titulo']}"
-                )
-                canciones_publicadas.add(cancion_id)
-                continue
-
-            detectadas_en_esta_ejecucion.add(
-                cancion_id
-            )
-            detectadas_en_esta_ejecucion.add(
-                clave
-            )
-            detectadas_en_esta_ejecucion.add(
-                clave_base
-            )
+            detectadas_en_esta_ejecucion.add(cancion_id)
 
             # Para canciones detectadas por Deezer, intenta resolver un enlace
             # fiable de YouTube Music. El resolver conserva Deezer si hay
@@ -2863,7 +2825,10 @@ def main():
             )
 
     # Guarda lo registrado como histórico o duplicado en esta ejecución
-    if len(canciones_publicadas) != tamano_estado_inicial:
+    if (
+        len(canciones_publicadas) != tamano_estado_inicial
+        or len(albumes_procesados) != tamano_albumes_inicial
+    ):
         guardar_estado(estado)
 
     # ========================================================
@@ -2877,6 +2842,14 @@ def main():
     reanudadas = 0
     for clave_pendiente, datos_guardados in publication_state.incomplete_songs():
         if clave_pendiente in claves_detectadas:
+            continue
+        if not _es_lanzamiento_deezer_del_anio(datos_guardados, anio_actual):
+            log.info(
+                "Se omite la reanudación de %s: no tiene fecha Deezer fiable "
+                "del año vigente (%s).",
+                clave_pendiente,
+                anio_actual,
+            )
             continue
         nuevas_canciones.append(datos_guardados)
         claves_detectadas.add(clave_pendiente)
@@ -3050,7 +3023,14 @@ def main():
             # portada y preview están resueltos (enviado/no disponible).
             if publication_state.is_song_complete(song_key):
                 canciones_publicadas.add(cancion["id"])
-                registrar_claves_cancion(canciones_publicadas, cancion)
+                ids_album = cancion.get("_deezer_album_track_ids") or []
+                album_key = str(cancion.get("_deezer_album_key") or "")
+                if (
+                    album_key
+                    and ids_album
+                    and all(track_id in canciones_publicadas for track_id in ids_album)
+                ):
+                    albumes_procesados.add(album_key)
                 guardar_estado(estado)
                 publicadas += 1
                 print("PUBLICACIÓN COMPLETA Y ESTADO GUARDADO.")

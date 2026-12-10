@@ -22,7 +22,7 @@ El estado de detección y el estado de publicación se guardan por separado:
 
 | Archivo | Contenido |
 |---|---|
-| `state/releases.json` | Claves de canciones ya completadas o registradas como históricas. |
+| `state/releases.json` | Versión anual: IDs de pistas Deezer del año vigente y caché de álbumes procesados por perfil de artista. |
 | `state/telegram_messages.json` | Estado individual de portada y preview, con sus respectivos `message_id`. |
 
 Cada canción conserva dos pasos independientes:
@@ -116,7 +116,7 @@ Edita `artists.py` y añade un diccionario a `ARTISTAS`:
 
 `deezer_id` es necesario para la detección automática. Un artista sin perfil Deezer verificado permanece en el roster y se marca para revisión manual; nunca se le asigna un perfil dudoso ni se usa YouTube Music como detector alternativo. Los antiguos campos de canal de YouTube Music no participan en la detección.
 
-En la primera creación de línea base, el bot registra los álbumes existentes y las identidades de las pistas de los álbumes del año vigente sin publicarlos. Al migrar un historial anterior, revisa los lanzamientos Deezer del año vigente para no perder novedades.
+La versión 3 de `state/releases.json` conserva únicamente IDs de pistas Deezer del año vigente y una caché de IDs de álbum por perfil, para no volver a inspeccionar álbumes ya procesados. La línea base inicial contiene los 554 IDs únicos de 2026 detectados en la auditoría. Los lanzamientos nuevos se incorporan al completar su publicación. Al cambiar el año UTC, el bot crea automáticamente una nueva línea base anual sin reutilizar IDs de años anteriores.
 
 ## Logging y alertas
 
