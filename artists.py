@@ -202,6 +202,7 @@ ARTISTAS = [
         "deezer_id": "64307332",
         "handle": "@elanklaofficial",
     },
+    # Sin perfil Deezer verificado: permanece en el roster para revisión manual.
     {
         "nombre": "Dj Honda",
         "handle": "@hondadj2026",
