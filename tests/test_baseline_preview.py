@@ -1,128 +1,75 @@
 import io
 import unittest
 from contextlib import redirect_stdout
+from unittest.mock import patch
 
-import bot
-from baseline_preview import _clave_orden, _problemas_catalogo, seleccionar_ultima
+import baseline_preview
 
 
 class BaselinePreviewTests(unittest.TestCase):
-    def test_prefers_newer_year(self):
-        songs = [
-            {"id": "old", "anio": "2025", "tipo": "Single", "_orden_origen": 0},
-            {"id": "new", "anio": "2026", "tipo": "Album", "_orden_origen": 8},
+    def test_parses_valid_deezer_release_date(self):
+        self.assertEqual(
+            baseline_preview._fecha_valida({"release_date": "2026-12-01"}),
+            baseline_preview.datetime(2026, 12, 1).date(),
+        )
+
+    def test_invalid_deezer_release_date_is_not_accepted(self):
+        self.assertIsNone(
+            baseline_preview._fecha_valida({"release_date": "unknown"})
+        )
+
+    def test_preview_selects_latest_deezer_album_and_keeps_its_tracklist_count(self):
+        artist = {"nombre": "Artista", "deezer_id": "123"}
+        albums = [
+            {"id": 1, "title": "Álbum anterior", "release_date": "2025-12-01"},
+            {"id": 2, "title": "Álbum más reciente", "release_date": "2026-12-01"},
         ]
-        self.assertEqual(seleccionar_ultima(songs)["id"], "new")
+        tracks = [{
+            "id": "deezer:20",
+            "titulo": "Tema de prueba",
+            "artistas": "Artista",
+            "tipo": "Album",
+            "anio": "2026",
+            "nombre_publicacion": "Álbum más reciente",
+            "boton_url": "https://www.deezer.com/track/20",
+            "portada_url": "https://cdn.example/cover.jpg",
+        }]
 
-    def test_prefers_single_when_year_is_equal(self):
-        songs = [
-            {"id": "album", "anio": "2026", "tipo": "Album", "_orden_origen": 0},
-            {"id": "single", "anio": "2026", "tipo": "Single", "_orden_origen": 5},
-        ]
-        self.assertEqual(seleccionar_ultima(songs)["id"], "single")
-
-    def test_prefers_earlier_catalog_position_when_year_and_type_match(self):
-        songs = [
-            {"id": "later", "anio": "2026", "tipo": "Single", "_orden_origen": 3},
-            {"id": "newest", "anio": "2026", "tipo": "Single", "_orden_origen": 0},
-        ]
-        self.assertEqual(seleccionar_ultima(songs)["id"], "newest")
-
-    def test_unknown_year_sorts_below_known_year(self):
-        songs = [
-            {"id": "unknown", "anio": "", "tipo": "Single", "_orden_origen": 0},
-            {"id": "known", "anio": "2025", "tipo": "Album", "_orden_origen": 9},
-        ]
-        self.assertEqual(seleccionar_ultima(songs)["id"], "known")
-
-    def test_catalog_warnings_invalidate_audit(self):
-        output = "Album: release -> 4 canciones\nAVISO: faltan browseId/params"
-        self.assertEqual(len(_problemas_catalogo(output)), 1)
-
-    def test_catalog_errors_invalidate_audit(self):
-        output = 'ERROR obteniendo el single: "Unable to find musicShelfRenderer"'
-        self.assertEqual(len(_problemas_catalogo(output)), 1)
-
-    def test_error_word_inside_release_title_is_not_a_catalog_error(self):
-        output = "Album: LA NOCHE ES OSCURA Y LLENA DE TERRORES -> 7 canciones"
-        self.assertEqual(_problemas_catalogo(output), [])
-
-    def test_catalog_diagnostics_may_be_indented(self):
-        output = "  AVISO: catálogo incompleto\n  ERROR obteniendo single"
-        self.assertEqual(len(_problemas_catalogo(output)), 2)
-
-    def test_new_source_warns_when_release_sections_cannot_be_fully_listed(self):
-        class FakeYTMusic:
-            def get_artist(self, channel_id):
-                return {
-                    "singles": {"results": [{"title": "Single reciente"}]},
-                    "albums": {"results": [{"title": "Álbum reciente"}]},
-                }
-
-        output = io.StringIO()
-        with redirect_stdout(output):
-            songs = bot.obtener_lanzamientos_fuente_nueva(
-                FakeYTMusic(), "channel-id", "Artista prueba", set()
-            )
-
-        self.assertEqual(songs, [])
-        issues = _problemas_catalogo(output.getvalue())
-        self.assertEqual(len(issues), 2)
-        self.assertTrue(all("browseId/params" in issue for issue in issues))
-
-    def test_songs_fallback_is_flagged_as_incomplete_for_baseline(self):
-        class FakeYTMusic:
-            def get_artist(self, channel_id):
-                return {
-                    "singles": {},
-                    "albums": {},
-                    "songs": {"browseId": "songs-playlist"},
-                }
-
-            def get_playlist(self, browse_id, limit=None):
-                return {
-                    "tracks": [{
-                        "videoId": "video-1",
-                        "title": "Tema de prueba",
-                        "year": "2026",
-                        "artists": [{"name": "Artista prueba"}],
-                    }]
-                }
-
-        output = io.StringIO()
-        with redirect_stdout(output):
-            songs = bot.obtener_lanzamientos_fuente_nueva(
-                FakeYTMusic(), "channel-id", "Artista prueba", set()
-            )
-
-        self.assertEqual(len(songs), 1)
-        issues = _problemas_catalogo(output.getvalue())
-        self.assertTrue(any("fallback Songs" in issue for issue in issues))
-
-    def test_clean_catalog_has_no_issues(self):
-        self.assertEqual(_problemas_catalogo("Album: release -> 4 canciones"), [])
-
-    def test_artist_without_youtube_channel_is_pending_not_empty(self):
-        original = list(bot.ARTISTAS)
-        resolver_original = bot.resolver_handles_artistas
-        ytmusic_original = bot.YTMusic
-        try:
-            bot.ARTISTAS[:] = [{"nombre": "Artista Deezer", "deezer_id": "123"}]
-            bot.resolver_handles_artistas = lambda artists: artists
-            bot.YTMusic = lambda: object()
+        with (
+            patch.object(baseline_preview, "ARTISTAS", [artist]),
+            patch.object(baseline_preview.bot, "_albumes_deezer", return_value=albums),
+            patch.object(baseline_preview.bot, "_canciones_de_album_deezer",
+                         return_value=tracks) as fetch_tracks,
+            patch.object(baseline_preview.bot, "YTMusic",
+                         side_effect=AssertionError("YTM no se usa para detectar")),
+            patch.object(baseline_preview.bot, "cargar_estado",
+                         side_effect=AssertionError("No se lee estado persistente")),
+        ):
             output = io.StringIO()
             with redirect_stdout(output):
-                try:
-                    import baseline_preview
+                baseline_preview.ejecutar()
+
+        fetch_tracks.assert_called_once()
+        self.assertEqual(fetch_tracks.call_args.args[2], 2)
+        self.assertIn("2026-12-01", output.getvalue())
+        self.assertIn("Tema de prueba", output.getvalue())
+        self.assertIn('"fuente": "Deezer exclusivamente"', output.getvalue())
+
+    def test_artist_without_deezer_id_fails_closed_without_ytm_fallback(self):
+        with (
+            patch.object(baseline_preview, "ARTISTAS", [{"nombre": "Dj Honda"}]),
+            patch.object(baseline_preview.bot, "_albumes_deezer",
+                         side_effect=AssertionError("No hay Deezer ID")),
+            patch.object(baseline_preview.bot, "YTMusic",
+                         side_effect=AssertionError("YTM no es detector")),
+        ):
+            output = io.StringIO()
+            with redirect_stdout(output):
+                with self.assertRaises(SystemExit) as error:
                     baseline_preview.ejecutar()
-                except SystemExit as error:
-                    self.assertEqual(error.code, 0)
-            self.assertIn('"estado": "pendiente_sin_canal_youtube"', output.getvalue())
-            self.assertNotIn('"estado": "catalogo_vacio"', output.getvalue())
-        finally:
-            bot.ARTISTAS[:] = original
-            bot.resolver_handles_artistas = resolver_original
-            bot.YTMusic = ytmusic_original
+
+        self.assertEqual(error.exception.code, 1)
+        self.assertIn('"estado": "sin_deezer_id"', output.getvalue())
 
 
 if __name__ == "__main__":
