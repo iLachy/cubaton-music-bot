@@ -106,6 +106,62 @@ class DeezerExclusiveDetectorTests(unittest.TestCase):
         self.assertEqual(fetch_tracks.call_count, 1)
         self.assertIn("deezer:album:10", history)
 
+    def test_artist_profile_track_id_wins_for_same_title_and_versions_remain(self):
+        artist = {"nombre": "Artista", "deezer_id": "123"}
+        albums = [
+            {"id": 20, "title": "Single original", "release_date": "2026-04-01", "record_type": "single"},
+            {"id": 21, "title": "Single duplicado", "release_date": "2026-04-02", "record_type": "single"},
+            {"id": 22, "title": "Remix", "release_date": "2026-04-03", "record_type": "single"},
+        ]
+        first = {
+            "id": "deezer:201", "titulo": "Tema", "artistas": "Artista",
+            "artista_monitorizado": "Artista", "anio": "2026", "fuente": "deezer",
+        }
+        duplicate = {**first, "id": "deezer:202"}
+        remix = {**first, "id": "deezer:203", "titulo": "Tema (Remix)"}
+        history = {"base:deezer:123"}
+
+        with (
+            patch.object(bot, "_albumes_deezer", return_value=albums),
+            patch.object(
+                bot,
+                "_canciones_de_album_deezer",
+                side_effect=[[first], [duplicate], [remix]],
+            ),
+        ):
+            candidates = bot.buscar_lanzamientos_deezer(artist, history)
+
+        self.assertEqual(
+            [(song["id"], song["titulo"]) for song in candidates],
+            [("deezer:201", "Tema"), ("deezer:203", "Tema (Remix)")],
+        )
+
+    def test_profile_first_id_remains_authoritative_when_already_in_history(self):
+        artist = {"nombre": "Artista", "deezer_id": "123"}
+        albums = [
+            {"id": 30, "title": "Original", "release_date": "2026-05-01", "record_type": "single"},
+            {"id": 31, "title": "Duplicado", "release_date": "2026-05-02", "record_type": "single"},
+        ]
+        first = {
+            "id": "deezer:301", "titulo": "Tema", "artistas": "Artista",
+            "artista_monitorizado": "Artista", "anio": "2026", "fuente": "deezer",
+        }
+        duplicate = {**first, "id": "deezer:302"}
+        history = {"base:deezer:123", "deezer:301"}
+
+        with (
+            patch.object(bot, "_albumes_deezer", return_value=albums),
+            patch.object(
+                bot,
+                "_canciones_de_album_deezer",
+                side_effect=[[first], [duplicate]],
+            ) as fetch_tracks,
+        ):
+            candidates = bot.buscar_lanzamientos_deezer(artist, history)
+
+        self.assertEqual(candidates, [])
+        self.assertEqual(fetch_tracks.call_count, 2)
+
     def test_missing_deezer_id_does_not_fall_back_to_ytmusic(self):
         with patch.object(bot, "_albumes_deezer") as fetch:
             self.assertEqual(
