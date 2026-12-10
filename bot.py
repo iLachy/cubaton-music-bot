@@ -2425,6 +2425,21 @@ def _canciones_de_album_deezer(
     return resultado
 
 
+def _clave_titulo_pista_deezer(titulo):
+    """
+    Normaliza títulos para comparar duplicados del mismo perfil.
+
+    Ignora puntuación y diferencias de acentuación/espaciado, pero conserva
+    las palabras que identifican versiones (Remix, Live, Acoustic, etc.).
+    Así, "Cultura (Freestyle)" y "Cultura freestyle" comparten clave, mientras
+    que "Tema" y "Tema (Remix)" siguen siendo registros distintos.
+    """
+    normalizado = normalizar_titulo_album(titulo)
+    return " ".join(
+        "".join(caracter if caracter.isalnum() else " " for caracter in normalizado).split()
+    )
+
+
 def _deduplicar_pistas_del_perfil_deezer(canciones, titulos_vistos, ids_vistos):
     """
     Conserva la primera pista de cada título dentro del catálogo del perfil
@@ -2437,7 +2452,7 @@ def _deduplicar_pistas_del_perfil_deezer(canciones, titulos_vistos, ids_vistos):
     resultado = []
     for cancion in canciones or []:
         track_id = str(cancion.get("id") or "").strip()
-        titulo = normalizar_titulo_album(cancion.get("titulo"))
+        titulo = _clave_titulo_pista_deezer(cancion.get("titulo"))
         if not track_id or not titulo:
             continue
         if track_id in ids_vistos or titulo in titulos_vistos:
