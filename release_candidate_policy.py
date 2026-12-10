@@ -1,9 +1,8 @@
-"""Evaluación aislada de candidatos para pruebas sintéticas.
+"""Evaluación pura de candidatos usada por el adaptador del bot.
 
-Este módulo no está conectado al detector del bot y no consulta servicios,
-configuración, Telegram ni archivos de estado. Los créditos dudosos se
-envían a revisión manual; la identidad usa el título completo para no
-fusionar automáticamente versiones como Remix/Original.
+No consulta servicios, configuración, Telegram ni archivos de estado. Los
+créditos dudosos se envían a revisión manual; la identidad usa el título
+completo para no fusionar versiones como Remix/Original.
 """
 import re
 import unicodedata
