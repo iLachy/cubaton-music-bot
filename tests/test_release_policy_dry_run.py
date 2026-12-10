@@ -84,6 +84,31 @@ class ReleasePolicyDryRunTests(unittest.TestCase):
         tracks.assert_called_once()
         self.assertEqual(result["pistas"]["conteos"]["incluir"], 1)
 
+    def test_report_uses_deezer_only_and_never_starts_ytmusic(self):
+        artist = {"nombre": "Artista de prueba", "deezer_id": "123"}
+        tracks = [self.song(fecha_lanzamiento_deezer="2026-02-01")]
+        with patch.object(audit, "ARTISTAS", [artist]), \\
+             patch.object(audit.bot, "YTMusic",
+                          side_effect=AssertionError("YTM no detecta lanzamientos")), \\
+             patch.object(audit.bot, "resolver_handles_artistas",
+                          side_effect=AssertionError("No se resuelven canales YTM")), \\
+             patch.object(audit.bot, "_albumes_deezer", return_value=[
+                 {"id": 9, "title": "Nuevo", "release_date": "2026-02-01", "record_type": "single"}
+             ]), \\
+             patch.object(audit.bot, "_canciones_de_album_deezer", return_value=tracks):
+            report = audit.ejecutar(2026)
+
+        self.assertEqual(report["fuente_deteccion"], "Deezer exclusivamente")
+        self.assertEqual(report["fuente_fecha_lanzamiento"],
+                         "Deezer release_date exclusivamente")
+        self.assertEqual(report["resumen"]["deezer_incluir"], 1)
+        self.assertNotIn("ytmusic", report["artistas"]["Artista de prueba"])
+        self.assertFalse(report["garantias"]["ytmusic_usado_para_deteccion"])
+
+    def test_artist_without_deezer_id_is_explicitly_unavailable(self):
+        result = audit.auditar_deezer({"nombre": "Dj Honda"}, 2026)
+        self.assertEqual(result["estado"], "sin_deezer_id")
+
 
 if __name__ == "__main__":
     unittest.main()
