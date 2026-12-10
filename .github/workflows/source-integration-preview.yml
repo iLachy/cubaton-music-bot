@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       artist:
-        description: "Artista individual del catálogo"
+        description: "Artista individual del catálogo; déjalo vacío para auditar los 39 artistas"
         required: false
-        default: "Bebeshito"
+        default: ""
         type: string
       max_resolver_candidates:
         description: "Máximo de canciones Deezer a probar con el resolver (una por artista)"
