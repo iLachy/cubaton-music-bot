@@ -63,8 +63,7 @@ Por compatibilidad, `config.py` también acepta `TELEGRAM_CHAT_ID` como nombre a
 | `ENVIAR_PREVIEW_AUDIO` | Habilita la búsqueda y publicación de previews. | `True` |
 | `BOTON_EN_POST` | Añade también el botón de escucha al mensaje principal. | `False` |
 | `PAUSA_ENTRE_PUBLICACIONES` | Pausa entre canciones. | `2` segundos |
-| `BUSCAR_COLABORACIONES` | Busca colaboraciones en canales de otros artistas. | `False` |
-| `BUSCAR_EN_DEEZER` | Habilita Deezer como fuente adicional de detección. | `False` |
+| `BUSCAR_EN_DEEZER` | Habilita el detector único Deezer. Mientras permanezca en `False`, el detector de producción queda desactivado y no se usa YTM como alternativa. | `False` |
 
 ## Estructura relevante
 
@@ -115,9 +114,9 @@ Edita `artists.py` y añade un diccionario a `ARTISTAS`:
 }
 ```
 
-También se puede configurar un `handle` (`@usuario`) para que el bot intente resolver el `channel_id` al iniciar.
+`deezer_id` es necesario para que el artista pueda ser monitorizado. Los antiguos campos de canal de YouTube Music ya no participan en la detección.
 
-En la primera ejecución de un artista nuevo, el bot registra su catálogo existente como línea base y no lo publica. A partir de entonces, procesa los lanzamientos nuevos.
+En la primera creación de línea base, el bot registra los álbumes existentes y las identidades de las pistas de los álbumes del año vigente sin publicarlos. Al migrar un historial anterior, revisa los lanzamientos Deezer del año vigente para no perder novedades.
 
 ## Logging y alertas
 
