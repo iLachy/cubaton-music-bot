@@ -6,11 +6,13 @@ import bot
 class BotReleasePolicyIntegrationTests(unittest.TestCase):
     def song(self, **overrides):
         result = {
-            "id": "video:track-1",
+            "id": "deezer:track-1",
             "titulo": "Tema nuevo",
             "artistas": "Mauro y El Pitu, Invitado",
             "artista_monitorizado": "Mauro y El Pitu",
             "anio": "2026",
+            "fecha_lanzamiento_deezer": "2026-01-01",
+            "fuente": "deezer",
             "tipo": "Single",
         }
         result.update(overrides)
@@ -37,13 +39,13 @@ class BotReleasePolicyIntegrationTests(unittest.TestCase):
 
     def test_previous_year_release_is_excluded(self):
         result = bot.evaluar_cancion_para_detector(
-            self.song(anio="2025"), "Mauro y El Pitu", current_year=2026
+            self.song(anio="2025", fecha_lanzamiento_deezer="2025-01-01"), "Mauro y El Pitu", current_year=2026
         )
         self.assertEqual(result["decision"], "excluir")
 
     def test_unknown_year_is_held_for_manual_review(self):
         result = bot.evaluar_cancion_para_detector(
-            self.song(anio=""), "Mauro y El Pitu", current_year=2026
+            self.song(anio="", fecha_lanzamiento_deezer=""), "Mauro y El Pitu", current_year=2026
         )
         self.assertEqual(result["decision"], "revision_manual")
 
@@ -65,7 +67,7 @@ class BotReleasePolicyIntegrationTests(unittest.TestCase):
         self.assertEqual(result["decision"], "incluir")
 
     def test_known_id_is_rejected_without_mutating_history(self):
-        history = {"video:track-1"}
+        history = {"deezer:track-1"}
         before = set(history)
         result = bot.evaluar_cancion_para_detector(
             self.song(), "Mauro y El Pitu",
@@ -79,13 +81,14 @@ class BotReleasePolicyIntegrationTests(unittest.TestCase):
     def test_current_year_is_passed_dynamically_by_caller(self):
         # La función no fija 2026: acepta el año que aporta el reloj del bot.
         result = bot.evaluar_cancion_para_detector(
-            self.song(anio="2027"), "Mauro y El Pitu", current_year=2027
+            self.song(anio="2027", fecha_lanzamiento_deezer="2027-01-01"), "Mauro y El Pitu", current_year=2027
         )
         self.assertEqual(result["decision"], "incluir")
 
     def test_old_new_source_release_is_filtered_before_history_setup(self):
         old = self.song(
             anio="2025",
+            fecha_lanzamiento_deezer="2025-01-01",
             _fuente_solo_ultima=True,
             _canal_origen="UC_NEW_SOURCE",
         )
@@ -105,6 +108,7 @@ class BotReleasePolicyIntegrationTests(unittest.TestCase):
     def test_unknown_date_is_held_without_mutating_history(self):
         unknown = self.song(
             anio="",
+            fecha_lanzamiento_deezer="",
             _fuente_solo_ultima=True,
             _canal_origen="UC_NEW_SOURCE",
         )
