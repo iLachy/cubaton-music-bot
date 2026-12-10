@@ -80,10 +80,16 @@ def auditar_deezer(artista: dict[str, Any], anio: int) -> dict[str, Any]:
     deezer_id = str(artista.get("deezer_id") or "").strip()
     nombre = artista["nombre"]
     if not deezer_id:
-        return {"estado": "sin_deezer_id", "albumes": {}, "pistas": {
-            "conteos": {"incluir": 0, "excluir": 0, "revision_manual": 0},
-            "canciones": {"incluir": [], "excluir": [], "revision_manual": []},
-        }}
+        return {
+            "estado": "revision_manual",
+            "motivo": "sin_perfil_deezer",
+            "detalle": "Artista conservado en el monitoreo; requiere revisión manual porque no tiene perfil Deezer verificado.",
+            "albumes": {},
+            "pistas": {
+                "conteos": {"incluir": 0, "excluir": 0, "revision_manual": 0},
+                "canciones": {"incluir": [], "excluir": [], "revision_manual": []},
+            },
+        }
 
     albumes = bot._albumes_deezer(deezer_id)
     if albumes is None:
@@ -163,6 +169,12 @@ def ejecutar(anio: int | None = None) -> dict[str, Any]:
         for decision, cantidad in (deezer_resultado.get("albumes") or {}).items():
             resumen[f"deezer_albumes_{decision}"] += cantidad
 
+    artistas_revision_manual = [
+        nombre for nombre, resultado in informe_artistas.items()
+        if resultado.get("deezer", {}).get("estado") == "revision_manual"
+    ]
+    resumen["artistas_revision_manual_sin_deezer"] = len(artistas_revision_manual)
+
     return {
         "modo": "auditoria_real_solo_lectura",
         "fuente_deteccion": "Deezer exclusivamente",
@@ -171,6 +183,7 @@ def ejecutar(anio: int | None = None) -> dict[str, Any]:
         "anio_evaluado": anio,
         "artistas_configurados": len(artistas),
         "artistas_con_deezer_id": sum(bool(a.get("deezer_id")) for a in artistas),
+        "artistas_revision_manual": artistas_revision_manual,
         "resumen": dict(resumen),
         "artistas": informe_artistas,
         "garantias": {
@@ -200,6 +213,9 @@ def main() -> None:
     print(f"Año evaluado: {informe['anio_evaluado']}")
     print(f"Artistas configurados: {informe['artistas_configurados']}")
     print(f"Artistas con Deezer ID: {informe['artistas_con_deezer_id']}")
+    print(f"Artistas en revisión manual: {len(informe['artistas_revision_manual'])}")
+    for nombre in informe["artistas_revision_manual"]:
+        print(f"  - {nombre}: sin perfil Deezer verificado")
     for clave, valor in sorted(informe["resumen"].items()):
         print(f"{clave}: {valor}")
     print(f"Informe JSON: {args.output}")
