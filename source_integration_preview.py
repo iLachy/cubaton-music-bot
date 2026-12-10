@@ -219,13 +219,37 @@ def seleccionar_artistas(artistas: list[dict[str, Any]], nombre: str | None = No
         raise ValueError(f"Artista no configurado: {nombre}. Disponibles: {disponibles}")
     return seleccionados
 
+
+def cargar_historial_anual(ruta_estado: Path | None = None, anio: int | None = None) -> tuple[set[str], set[str]]:
+    """Carga una copia de solo lectura de la línea base anual v3."""
+    ruta = ruta_estado or (Path(__file__).resolve().parent / "state" / "releases.json")
+    try:
+        estado = json.loads(ruta.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise RuntimeError(f"No se pudo leer state/releases.json: {error}") from error
+
+    anio = anio or datetime.now(timezone.utc).year
+    if estado.get("version") != 3 or estado.get("year") != anio:
+        raise RuntimeError(f"Línea base incompatible: se esperaba versión 3 del año {anio}.")
+    pistas = estado.get("tracks")
+    albumes = estado.get("albums")
+    if not isinstance(pistas, list) or not isinstance(albumes, list):
+        raise RuntimeError("Línea base v3 inválida: tracks y albums deben ser listas.")
+    return (
+        {str(item).strip() for item in pistas if str(item).strip()},
+        {str(item).strip() for item in albumes if str(item).strip()},
+    )
+
+
 def ejecutar(limite_resolver: int = 40, artista_nombre: str | None = None, anio: int | None = None) -> dict[str, Any]:
     """Audita el enlace inline: candidatos Deezer y resolución YTM como prioridad."""
     anio = anio or datetime.now(timezone.utc).year
     originales = seleccionar_artistas(ARTISTAS, artista_nombre)
     deezer_por_artista: dict[str, list[dict[str, Any]]] = defaultdict(list)
     estado_deezer: dict[str, dict[str, Any]] = {}
-    historial_temporal: set[str] = set()
+    historial_temporal, albumes_procesados = cargar_historial_anual(anio=anio)
+    ids_base_anual = len(historial_temporal)
+    albumes_base_anual = len(albumes_procesados)
 
     for original in originales:
         nombre = original["nombre"]
@@ -237,13 +261,13 @@ def ejecutar(limite_resolver: int = 40, artista_nombre: str | None = None, anio:
             }
             continue
 
-        historial_temporal.add(f"base:deezer:{deezer_id}")
         captura = io.StringIO()
         try:
             with redirect_stdout(captura):
                 canciones = bot.buscar_lanzamientos_deezer(
                     original,
                     historial_temporal,
+                    albumes_procesados=albumes_procesados,
                 )
             errores = _problemas_deezer(captura.getvalue())
             actuales = [
@@ -317,11 +341,13 @@ def ejecutar(limite_resolver: int = 40, artista_nombre: str | None = None, anio:
             "fuente_deteccion": "Deezer exclusivamente",
             "fuente_fecha": "Deezer release_date exclusivamente",
             "boton_inline": "YouTube Music primero si la coincidencia es fiable; Deezer como respaldo",
-            "historial": "set temporal en memoria; nunca se lee ni guarda state/releases.json",
+            "historial": "copia de solo lectura de state/releases.json v3; nunca se escribe",
             "telegram": "no se llama a Telegram ni a funciones de publicación",
         },
         "resumen": {
-            "deezer_canciones_anio_actual": len(canciones_deezer),
+            "deezer_candidatas_nuevas_tras_linea_base": len(canciones_deezer),
+            "ids_base_anual_cargados": ids_base_anual,
+            "albumes_base_anual_cargados": albumes_base_anual,
             "deezer_pistas_unicas_por_id": resumen_global_deezer["pistas_unicas_por_id"],
             "deezer_asociaciones_duplicadas_por_id": resumen_global_deezer["asociaciones_duplicadas_por_id"],
             "deezer_ids_compartidos_entre_artistas": resumen_global_deezer["ids_compartidos_entre_artistas"],
@@ -340,7 +366,7 @@ def ejecutar(limite_resolver: int = 40, artista_nombre: str | None = None, anio:
         "resoluciones_ytmusic": pruebas_resolver,
         "garantias": {
             "telegram_contactado": False,
-            "estado_leido": False,
+            "estado_linea_base_leido": True,
             "estado_escrito": False,
             "configuracion_produccion_modificada": False,
             "busqueda_deezer_produccion_activada": False,

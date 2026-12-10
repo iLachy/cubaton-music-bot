@@ -42,7 +42,7 @@ class FullSyntheticAuditFlowTests(unittest.TestCase):
         def fake_deezer_search(received_artist, in_memory_history):
             self.assertEqual(received_artist["deezer_id"], "123456")
             self.assertIsInstance(in_memory_history, set)
-            self.assertIn("base:deezer:123456", in_memory_history)
+            self.assertIn("deezer:baseline-known", in_memory_history)
             return [dict(track) for track in deezer_tracks]
 
         def fake_resolver(track):
@@ -57,6 +57,7 @@ class FullSyntheticAuditFlowTests(unittest.TestCase):
 
         with (
             patch.object(preview, "ARTISTAS", [artist]),
+            patch.object(preview, "cargar_historial_anual", return_value=({"deezer:baseline-known"}, set())),
             patch.object(bot, "buscar_lanzamientos_deezer",
                          side_effect=fake_deezer_search) as discover_deezer,
             patch.object(preview, "resolver_enlace_ytmusic",
@@ -79,7 +80,8 @@ class FullSyntheticAuditFlowTests(unittest.TestCase):
         self.assertEqual(report["modo"], "solo_lectura")
         self.assertEqual(report["reglas"]["fuente_deteccion"],
                          "Deezer exclusivamente")
-        self.assertEqual(report["resumen"]["deezer_canciones_anio_actual"], 2)
+        self.assertEqual(report["resumen"]["deezer_candidatas_nuevas_tras_linea_base"], 2)
+        self.assertEqual(report["resumen"]["ids_base_anual_cargados"], 1)
         self.assertEqual(report["resumen"]["muestra_resolver_intentada"], 2)
         self.assertEqual(report["resumen"]["resoluciones"], {"coincidencia": 2})
         self.assertEqual(len(report["catalogos"]["deezer"]), 2)
