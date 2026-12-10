@@ -212,7 +212,7 @@ def cargar_estado():
 
     albums = estado.get("albums")
     if not isinstance(albums, list) or any(
-        not isinstance(item, str) or not item.isdigit()
+        not isinstance(item, str) or not re.fullmatch(r"\d+:\d+", item)
         for item in albums
     ):
         raise RuntimeError(
@@ -2514,7 +2514,8 @@ def buscar_lanzamientos_deezer(
             continue
 
         album_id = str(album["id"])
-        if album_id in albumes_procesados:
+        album_key = f"{deezer_id}:{album_id}"
+        if album_key in albumes_procesados:
             continue
         try:
             fecha = datetime.strptime(
@@ -2551,12 +2552,13 @@ def buscar_lanzamientos_deezer(
         ids_album = [cancion["id"] for cancion in canciones_album]
         for cancion in canciones_album:
             cancion["_deezer_album_id"] = album_id
+            cancion["_deezer_album_key"] = album_key
             cancion["_deezer_album_track_ids"] = ids_album
 
         if crear_base:
             for cancion in canciones_album:
                 canciones_publicadas.add(cancion["id"])
-            albumes_procesados.add(album_id)
+            albumes_procesados.add(album_key)
         else:
             nuevas = [
                 cancion
@@ -2566,7 +2568,7 @@ def buscar_lanzamientos_deezer(
             if nuevas:
                 candidatas.extend(nuevas)
             else:
-                albumes_procesados.add(album_id)
+                albumes_procesados.add(album_key)
 
     if crear_base:
         print(
@@ -2998,13 +3000,13 @@ def main():
             if publication_state.is_song_complete(song_key):
                 canciones_publicadas.add(cancion["id"])
                 ids_album = cancion.get("_deezer_album_track_ids") or []
-                album_id = str(cancion.get("_deezer_album_id") or "")
+                album_key = str(cancion.get("_deezer_album_key") or "")
                 if (
-                    album_id
+                    album_key
                     and ids_album
                     and all(track_id in canciones_publicadas for track_id in ids_album)
                 ):
-                    albumes_procesados.add(album_id)
+                    albumes_procesados.add(album_key)
                 guardar_estado(estado)
                 publicadas += 1
                 print("PUBLICACIÓN COMPLETA Y ESTADO GUARDADO.")
