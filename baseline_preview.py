@@ -25,6 +25,7 @@ def ejecutar():
     seleccionados = []
     resumen = []
     errores = []
+    revision_manual = []
 
     print("PREVISUALIZACIÓN DE LÍNEA BASE DEEZER — SOLO LECTURA")
     print("No se enviarán mensajes ni se guardará estado.")
@@ -40,14 +41,15 @@ def ejecutar():
         print(f"[{indice}/{len(ARTISTAS)}] {nombre}")
         if not deezer_id:
             detalle = "No tiene deezer_id; requiere configuración manual."
-            errores.append({"artista": nombre, "error": detalle})
+            revision_manual.append({"artista": nombre, "motivo": "sin_perfil_deezer"})
             resumen.append({
                 "artista": nombre,
-                "estado": "sin_deezer_id",
+                "estado": "revision_manual",
+                "motivo": "sin_perfil_deezer",
                 "seleccion": None,
-                "error": detalle,
+                "detalle": detalle,
             })
-            print(f"  AVISO: {detalle}")
+            print(f"  REVISIÓN MANUAL: {detalle}")
             continue
 
         try:
@@ -141,6 +143,8 @@ def ejecutar():
         "artistas_con_deezer_id": len(artistas_con_deezer),
         "selecciones": len(seleccionados),
         "errores": errores,
+        "artistas_revision_manual": len(revision_manual),
+        "revision_manual": revision_manual,
         "resumen": resumen,
         "seleccionados": seleccionados,
         "garantias": {
@@ -151,6 +155,7 @@ def ejecutar():
         },
     }
 
+    print(f"Artistas pendientes de revisión manual: {len(revision_manual)}")
     print("\nRESUMEN POR ARTISTA")
     for item in resumen:
         if item["estado"] == "ok":
