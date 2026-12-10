@@ -2680,7 +2680,6 @@ def main():
         raise SystemExit(1)
 
     # La detección no consulta YouTube Music: Deezer es la fuente única.
-    ytmusic = None
 
     # ========================================================
     # CARGAR ESTADO
