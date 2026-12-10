@@ -111,9 +111,22 @@ class ReleasePolicyDryRunTests(unittest.TestCase):
         self.assertNotIn("ytmusic", report["artistas"]["Artista de prueba"])
         self.assertFalse(report["garantias"]["ytmusic_usado_para_deteccion"])
 
-    def test_artist_without_deezer_id_is_explicitly_unavailable(self):
-        result = audit.auditar_deezer({"nombre": "Dj Honda"}, 2026)
-        self.assertEqual(result["estado"], "sin_deezer_id")
+    def test_artist_without_deezer_id_is_manual_review_and_kept_in_roster(self):
+        artist = {"nombre": "Dj Honda"}
+        with patch.object(audit.bot, "_albumes_deezer",
+                          side_effect=AssertionError("No hay ID; no consultar")):
+            result = audit.auditar_deezer(artist, 2026)
+        self.assertEqual(result["estado"], "revision_manual")
+        self.assertEqual(result["motivo"], "sin_perfil_deezer")
+        self.assertIn("conservado en el monitoreo", result["detalle"])
+
+    def test_report_lists_artists_without_deezer_as_manual_review(self):
+        artist = {"nombre": "Dj Honda"}
+        with patch.object(audit, "ARTISTAS", [artist]):
+            report = audit.ejecutar(2026)
+        self.assertEqual(report["artistas_revision_manual"], ["Dj Honda"])
+        self.assertEqual(report["resumen"]["artistas_revision_manual_sin_deezer"], 1)
+        self.assertEqual(report["artistas"]["Dj Honda"]["deezer"]["estado"], "revision_manual")
 
 
 if __name__ == "__main__":
