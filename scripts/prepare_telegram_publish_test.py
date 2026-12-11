@@ -102,19 +102,28 @@ def select_one(artist: dict, releases: dict, telegram: dict) -> dict:
             continue
 
         tracks = ((detail.get("tracks") or {}).get("data")) or []
+        album_tracks = []
         titles_seen = set()
+        complete_album = True
         for item in tracks:
             track_id = str(item.get("id") or "")
-            if not track_id or f"deezer:{track_id}" not in saved_tracks:
-                continue
+            if not track_id:
+                complete_album = False
+                break
             track = api(f"/track/{track_id}")
             contributors = artists_from_track(track, {"id": artist_id, "name": artist["name"]})
             if artist_id not in {str(x.get("id")) for x in contributors}:
                 continue
 
+            # No publicar accidentalmente otras pistas que ya faltaran en la línea base.
+            if f"deezer:{track_id}" not in saved_tracks:
+                complete_album = False
+                break
+
             title = str(track.get("title") or item.get("title") or "").strip()
             if not title:
-                continue
+                complete_album = False
+                break
             title_norm = norm(title)
             if not title_norm or title_norm in titles_seen:
                 continue
@@ -122,31 +131,43 @@ def select_one(artist: dict, releases: dict, telegram: dict) -> dict:
             credited = ", ".join(str(x["name"]).strip() for x in contributors)
             song_key = f"k:{norm(credited)}|{title_norm}"
             monitor_key = f"m:{norm(artist['name'])}|{title_norm}"
-            if song_key in existing_songs:
-                continue
-            if any(
+            already_in_telegram = song_key in existing_songs or any(
                 norm((entry.get("song_data") or {}).get("artista_monitorizado")) == norm(artist["name"])
                 and norm(entry.get("title")) == title_norm
                 for entry in existing_songs.values()
                 if isinstance(entry, dict)
-            ):
-                continue
-
-            return {
-                "artist": artist["name"],
-                "artist_id": artist_id,
-                "album_id": album_id,
-                "album_key": album_key,
-                "album_title": detail.get("title") or album.get("title") or "",
-                "release_date": detail_date,
+            )
+            album_tracks.append({
                 "track_id": track_id,
-                "release_track_id": f"deezer:{track_id}",
                 "title": title,
                 "credited_artists": credited,
                 "song_key": song_key,
                 "monitor_key": monitor_key,
                 "deezer_url": track.get("link") or item.get("link") or detail.get("link"),
-            }
+                "already_in_telegram": already_in_telegram,
+            })
+
+        if not complete_album:
+            continue
+        candidate = next((item for item in album_tracks if not item["already_in_telegram"]), None)
+        if candidate is None:
+            continue
+
+        return {
+            "artist": artist["name"],
+            "artist_id": artist_id,
+            "album_id": album_id,
+            "album_key": album_key,
+            "album_title": detail.get("title") or album.get("title") or "",
+            "release_date": detail_date,
+            "track_id": candidate["track_id"],
+            "release_track_id": f"deezer:{candidate['track_id']}",
+            "title": candidate["title"],
+            "credited_artists": candidate["credited_artists"],
+            "song_key": candidate["song_key"],
+            "monitor_key": candidate["monitor_key"],
+            "deezer_url": candidate["deezer_url"],
+        }
 
     raise RuntimeError(
         f"No se encontró una pista segura y no publicada en un álbum 2026 "
