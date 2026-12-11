@@ -1,0 +1,37 @@
+"""Regresiones de seguridad para el workflow programado de producción."""
+
+from pathlib import Path
+import unittest
+
+
+WORKFLOW = Path(".github/workflows/run-bot.yml").read_text(encoding="utf-8")
+
+
+class ScheduledWorkflowSafetyTests(unittest.TestCase):
+    def test_schedule_runs_every_fifteen_minutes(self):
+        self.assertIn('cron: "*/15 * * * *"', WORKFLOW)
+
+    def test_production_schedule_is_disabled_without_explicit_variable(self):
+        self.assertIn(
+            "vars.ENABLE_PRODUCTION_SCHEDULE == 'true'",
+            WORKFLOW,
+        )
+        self.assertIn("github.ref == 'refs/heads/main'", WORKFLOW)
+
+    def test_each_invocation_runs_exactly_one_bot_cycle(self):
+        self.assertEqual(WORKFLOW.count("run: python bot.py"), 1)
+        self.assertIn("timeout-minutes: 45", WORKFLOW)
+        self.assertNotIn("DURACION_MAX", WORKFLOW)
+
+    def test_state_persistence_runs_even_after_bot_failure(self):
+        self.assertIn("if: always()", WORKFLOW)
+        self.assertIn("git push origin HEAD:main", WORKFLOW)
+        self.assertIn("for intento in 1 2 3", WORKFLOW)
+
+    def test_uses_same_production_concurrency_group(self):
+        self.assertIn("group: cubaton-music-bot", WORKFLOW)
+        self.assertIn("cancel-in-progress: false", WORKFLOW)
+
+
+if __name__ == "__main__":
+    unittest.main()
