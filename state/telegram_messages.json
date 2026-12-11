@@ -1,5 +1,155 @@
 {
   "songs": {
+    "k:dj honda, charly & johayron|la llamada": {
+      "artists": "DJ Honda, Charly & Johayron",
+      "cover": {
+        "error": null,
+        "message_id": 706,
+        "sent_at": "2026-12-11T22:56:54.218719+00:00",
+        "started_at": "2026-12-11T22:56:52.788251+00:00",
+        "status": "sent"
+      },
+      "created_at": "2026-12-11T22:56:52.282650+00:00",
+      "preview": {
+        "error": null,
+        "message_id": 707,
+        "sent_at": "2026-12-11T22:56:56.362163+00:00",
+        "started_at": "2026-12-11T22:56:54.222451+00:00",
+        "status": "sent"
+      },
+      "song_data": {
+        "_deezer_album_id": "1167173792",
+        "_deezer_album_key": "151878182:1167173792",
+        "_deezer_album_track_ids": [
+          "deezer:4470529302"
+        ],
+        "album_browse_id": null,
+        "anio": "2026",
+        "artista_monitorizado": "Charly & Johayron",
+        "artistas": "DJ Honda, Charly & Johayron",
+        "boton_texto": "▶️ Escuchar en YouTube Music",
+        "boton_url": "https://music.youtube.com/watch?v=UjPl0KAUIVk",
+        "deezer_url": "https://www.deezer.com/track/4470529302",
+        "duracion_segundos": 176,
+        "fecha_lanzamiento_deezer": "2026-12-11",
+        "fuente": "deezer",
+        "id": "deezer:4470529302",
+        "nombre_publicacion": "Single",
+        "portada_url": "https://cdn-images.dzcdn.net/images/cover/abf181e2a127be0134b106f1edd62ec9/1000x1000-000000-80-0-0.jpg",
+        "puntuacion_ytmusic": 0.9675,
+        "resolucion_ytmusic": "coincidencia",
+        "tipo": "Single",
+        "titulo": "La Llamada",
+        "titulo_lanzamiento": "La Llamada",
+        "video_id": "deezer4470529302",
+        "video_id_ytmusic": "UjPl0KAUIVk",
+        "youtube_url": "https://music.youtube.com/watch?v=UjPl0KAUIVk"
+      },
+      "song_id": "deezer:4470529302",
+      "title": "La Llamada",
+      "updated_at": "2026-12-11T22:56:56.362178+00:00",
+      "video_id": "deezer4470529302"
+    },
+    "k:el chulo, anyelazo|quitatelo to": {
+      "artists": "El Chulo, Anyelazo",
+      "cover": {
+        "error": null,
+        "message_id": 712,
+        "sent_at": "2026-12-11T22:57:13.101543+00:00",
+        "started_at": "2026-12-11T22:57:12.068471+00:00",
+        "status": "sent"
+      },
+      "created_at": "2026-12-11T22:57:09.897281+00:00",
+      "preview": {
+        "error": null,
+        "message_id": 713,
+        "sent_at": "2026-12-11T22:57:14.377541+00:00",
+        "started_at": "2026-12-11T22:57:13.105466+00:00",
+        "status": "sent"
+      },
+      "song_data": {
+        "_deezer_album_id": "1150504831",
+        "_deezer_album_key": "1318293:1150504831",
+        "_deezer_album_track_ids": [
+          "deezer:4425043811"
+        ],
+        "album_browse_id": null,
+        "anio": "2026",
+        "artista_monitorizado": "El Chulo",
+        "artistas": "El Chulo, Anyelazo",
+        "boton_texto": "▶️ Escuchar en YouTube Music",
+        "boton_url": "https://music.youtube.com/watch?v=wHMqG8gHBoM",
+        "deezer_url": "https://www.deezer.com/track/4425043811",
+        "duracion_segundos": 167,
+        "fecha_lanzamiento_deezer": "2026-12-11",
+        "fuente": "deezer",
+        "id": "deezer:4425043811",
+        "nombre_publicacion": "Single",
+        "portada_url": "https://cdn-images.dzcdn.net/images/cover/21895442465c9a6a8cdf4a1c80e77304/1000x1000-000000-80-0-0.jpg",
+        "puntuacion_ytmusic": 0.9925,
+        "resolucion_ytmusic": "coincidencia",
+        "tipo": "Single",
+        "titulo": "Quitatelo To",
+        "titulo_lanzamiento": "Quitatelo To",
+        "video_id": "deezer4425043811",
+        "video_id_ytmusic": "wHMqG8gHBoM",
+        "youtube_url": "https://music.youtube.com/watch?v=wHMqG8gHBoM"
+      },
+      "song_id": "deezer:4425043811",
+      "title": "Quitatelo To",
+      "updated_at": "2026-12-11T22:57:14.377557+00:00",
+      "video_id": "deezer4425043811"
+    },
+    "k:harryson, mestizo is back|la inocente": {
+      "artists": "Harryson, mestizo is back",
+      "cover": {
+        "error": null,
+        "message_id": 710,
+        "sent_at": "2026-12-11T22:57:06.389055+00:00",
+        "started_at": "2026-12-11T22:57:05.412981+00:00",
+        "status": "sent"
+      },
+      "created_at": "2026-12-11T22:57:04.974848+00:00",
+      "preview": {
+        "error": null,
+        "message_id": 711,
+        "sent_at": "2026-12-11T22:57:07.892153+00:00",
+        "started_at": "2026-12-11T22:57:06.392923+00:00",
+        "status": "sent"
+      },
+      "song_data": {
+        "_deezer_album_id": "1161737222",
+        "_deezer_album_key": "305498:1161737222",
+        "_deezer_album_track_ids": [
+          "deezer:4455646232"
+        ],
+        "album_browse_id": null,
+        "anio": "2026",
+        "artista_monitorizado": "Harryson",
+        "artistas": "Harryson, mestizo is back",
+        "boton_texto": "▶️ Escuchar en YouTube Music",
+        "boton_url": "https://music.youtube.com/watch?v=1WAWat-DYaA",
+        "deezer_url": "https://www.deezer.com/track/4455646232",
+        "duracion_segundos": 192,
+        "fecha_lanzamiento_deezer": "2026-12-11",
+        "fuente": "deezer",
+        "id": "deezer:4455646232",
+        "nombre_publicacion": "Single",
+        "portada_url": "https://cdn-images.dzcdn.net/images/cover/90e612bbe8e659a271384ed399fbebcf/1000x1000-000000-80-0-0.jpg",
+        "puntuacion_ytmusic": 0.9675,
+        "resolucion_ytmusic": "coincidencia",
+        "tipo": "Single",
+        "titulo": "La Inocente",
+        "titulo_lanzamiento": "La Inocente",
+        "video_id": "deezer4455646232",
+        "video_id_ytmusic": "1WAWat-DYaA",
+        "youtube_url": "https://music.youtube.com/watch?v=1WAWat-DYaA"
+      },
+      "song_id": "deezer:4455646232",
+      "title": "La Inocente",
+      "updated_at": "2026-12-11T22:57:07.892170+00:00",
+      "video_id": "deezer4455646232"
+    },
     "k:wampi, alain perez|alocate": {
       "artists": "Wampi, Alain Pérez",
       "cover": {
@@ -341,8 +491,58 @@
       "title": "YOLO",
       "updated_at": "2026-11-06T05:04:14.367562+00:00",
       "video_id": "KulZ1zjAI9w"
+    },
+    "k:wildey, yomil|por tu life": {
+      "artists": "Wildey, Yomil",
+      "cover": {
+        "error": null,
+        "message_id": 708,
+        "sent_at": "2026-12-11T22:57:01.689505+00:00",
+        "started_at": "2026-12-11T22:57:00.633601+00:00",
+        "status": "sent"
+      },
+      "created_at": "2026-12-11T22:56:58.366984+00:00",
+      "preview": {
+        "error": null,
+        "message_id": 709,
+        "sent_at": "2026-12-11T22:57:02.969783+00:00",
+        "started_at": "2026-12-11T22:57:01.693447+00:00",
+        "status": "sent"
+      },
+      "song_data": {
+        "_deezer_album_id": "1166070842",
+        "_deezer_album_key": "8440220:1166070842",
+        "_deezer_album_track_ids": [
+          "deezer:4467427182"
+        ],
+        "album_browse_id": null,
+        "anio": "2026",
+        "artista_monitorizado": "Wildey",
+        "artistas": "Wildey, Yomil",
+        "boton_texto": "▶️ Escuchar en YouTube Music",
+        "boton_url": "https://music.youtube.com/watch?v=cSkiXhQQ2b8",
+        "deezer_url": "https://www.deezer.com/track/4467427182",
+        "duracion_segundos": 188,
+        "fecha_lanzamiento_deezer": "2026-12-11",
+        "fuente": "deezer",
+        "id": "deezer:4467427182",
+        "nombre_publicacion": "Single",
+        "portada_url": "https://cdn-images.dzcdn.net/images/cover/3333d8f7de04533c7b6b68ed54fe6613/1000x1000-000000-80-0-0.jpg",
+        "puntuacion_ytmusic": 0.9925,
+        "resolucion_ytmusic": "coincidencia",
+        "tipo": "Single",
+        "titulo": "Por Tu Life",
+        "titulo_lanzamiento": "Por Tu Life",
+        "video_id": "deezer4467427182",
+        "video_id_ytmusic": "cSkiXhQQ2b8",
+        "youtube_url": "https://music.youtube.com/watch?v=cSkiXhQQ2b8"
+      },
+      "song_id": "deezer:4467427182",
+      "title": "Por Tu Life",
+      "updated_at": "2026-12-11T22:57:02.969799+00:00",
+      "video_id": "deezer4467427182"
     }
   },
-  "updated_at": "2026-11-06T05:04:34.372468+00:00",
+  "updated_at": "2026-12-11T22:57:14.377616+00:00",
   "version": 1
 }
