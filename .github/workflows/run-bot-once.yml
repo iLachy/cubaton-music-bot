@@ -12,14 +12,12 @@ on:
 permissions:
   contents: write
 
-# Comparte el mismo bloqueo que el workflow largo para evitar ejecuciones simultáneas.
-concurrency:
-  group: cubaton-music-bot
-  cancel-in-progress: false
-
 jobs:
   ejecutar-una-vez:
     if: github.ref == 'refs/heads/main'
+    concurrency:
+      group: cubaton-music-bot
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
