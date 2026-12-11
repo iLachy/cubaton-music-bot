@@ -96,6 +96,65 @@ def escapar(texto):
     return html.escape(str(texto))
 
 
+def _formatear_duracion_pista(segundos):
+    """Convierte la duración Deezer en M:SS o H:MM:SS."""
+    if isinstance(segundos, bool):
+        raise ValueError("La duración Deezer no es válida.")
+
+    texto = str(segundos or "").strip()
+    if not re.fullmatch(r"\d+", texto):
+        raise ValueError("La pista no tiene una duración Deezer válida.")
+
+    total = int(texto)
+    if total <= 0:
+        raise ValueError("La duración Deezer debe ser mayor que cero.")
+
+    minutos, segundos_restantes = divmod(total, 60)
+    if minutos >= 60:
+        horas, minutos = divmod(minutos, 60)
+        return f"{horas}:{minutos:02d}:{segundos_restantes:02d}"
+    return f"{minutos}:{segundos_restantes:02d}"
+
+
+def _formatear_fecha_lanzamiento(fecha):
+    """Formatea la fecha oficial del lanzamiento como D/M/AAAA."""
+    texto = str(fecha or "").strip()[:10]
+    try:
+        fecha_valida = datetime.strptime(texto, "%Y-%m-%d").date()
+    except ValueError as error:
+        raise ValueError("El lanzamiento no tiene una fecha Deezer válida.") from error
+
+    return (
+        f"{fecha_valida.day}/"
+        f"{fecha_valida.month}/"
+        f"{fecha_valida.year}"
+    )
+
+
+def _crear_caption_publicacion(cancion):
+    """Construye el caption con artistas, título, lanzamiento y metadatos Deezer."""
+    duracion = _formatear_duracion_pista(cancion.get("duracion_segundos"))
+    fecha = _formatear_fecha_lanzamiento(
+        cancion.get("fecha_lanzamiento_deezer")
+    )
+
+    artistas = escapar(cancion.get("artistas"))
+    titulo = escapar(cancion.get("titulo"))
+    nombre_publicacion = escapar(cancion.get("nombre_publicacion"))
+
+    return (
+        f"🎤 {artistas}\n"
+        f"\n"
+        f"<blockquote>🎵 <b>{titulo}</b></blockquote>\n"
+        f"📀 <i>{nombre_publicacion}</i>\n"
+        f"\n"
+        f"⏳ {duracion}\n"
+        f"📆 {fecha}\n"
+        f"\n"
+        f"<b>@Cubaton_Music</b>"
+    )
+
+
 def normalizar_nombre(nombre):
     """Normaliza un nombre para comparaciones."""
     return " ".join(
@@ -2179,19 +2238,11 @@ def publicar_cancion(
     song_key=None,
 ):
     """Publica una canción usando la portada Deezer y el botón ya resuelto."""
-    titulo = escapar(cancion["titulo"])
-    artistas = escapar(cancion["artistas"])
-    nombre_publicacion = escapar(cancion["nombre_publicacion"])
-    anio = escapar(cancion["anio"])
+    try:
+        caption = _crear_caption_publicacion(cancion)
+    except ValueError as error:
+        return False, None, f"No se pudo construir el caption: {error}"
 
-    caption = (
-        f"🎤 <b>{artistas}</b>\n"
-        f"<blockquote>🎵 <b>{titulo}</b></blockquote>\n"
-        f"📀 <i>{nombre_publicacion}</i>\n"
-        f"🗓 {anio}\n"
-        f"\n"
-        f"<b>@Cubaton_Music</b>"
-    )
     reply_markup = _boton_cancion(cancion)
 
     portada_url = cancion.get("portada_url")
@@ -2434,6 +2485,11 @@ def _canciones_de_album_deezer(
                 "album_browse_id": None,
                 "portada_url": portada,
                 "fuente": "deezer",
+                "duracion_segundos": (
+                    detalle_pista.get("duration")
+                    if detalle_pista.get("duration") is not None
+                    else pista.get("duration")
+                ),
                 "fecha_lanzamiento_deezer": fecha,
             }
         )
