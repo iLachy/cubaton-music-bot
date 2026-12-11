@@ -58,7 +58,14 @@ def artists_from_track(track: dict, fallback: dict) -> list[dict]:
         contributors = [track["artist"]]
     if not contributors:
         contributors = [fallback]
-    return contributors
+    unique = []
+    seen = set()
+    for item in contributors:
+        key = norm(item["name"])
+        if key and key not in seen:
+            unique.append(item)
+            seen.add(key)
+    return unique
 
 
 def select_one(artist: dict, releases: dict, telegram: dict) -> dict:
@@ -144,12 +151,22 @@ def select_one(artist: dict, releases: dict, telegram: dict) -> dict:
                 "song_key": song_key,
                 "monitor_key": monitor_key,
                 "deezer_url": track.get("link") or item.get("link") or detail.get("link"),
+                "preview_available": bool(track.get("preview")),
                 "already_in_telegram": already_in_telegram,
             })
 
         if not complete_album:
             continue
-        candidate = next((item for item in album_tracks if not item["already_in_telegram"]), None)
+        # La prueba exige portada de álbum y preview real para comprobar ambos envíos.
+        if not (detail.get("cover_xl") or detail.get("cover_big")):
+            continue
+        candidate = next(
+            (
+                item for item in album_tracks
+                if not item["already_in_telegram"] and item["preview_available"]
+            ),
+            None,
+        )
         if candidate is None:
             continue
 
