@@ -92,10 +92,19 @@ jobs:
               preview = (record.get("preview") or {}).get("status")
               if cover != "sent":
                   errors.append(f"{item['artist']} — {item['title']}: portada={cover!r}, se esperaba 'sent'")
-              if preview not in ("sent", "not_available"):
-                  errors.append(f"{item['artist']} — {item['title']}: preview={preview!r}")
+              if preview != "sent":
+                  errors.append(f"{item['artist']} — {item['title']}: preview={preview!r}, se esperaba 'sent'")
 
-              stored_id = (record.get("song_data") or {}).get("id")
+              song_data = record.get("song_data") or {}
+              button_url = song_data.get("boton_url") or song_data.get("youtube_url")
+              if not button_url:
+                  errors.append(f"{item['artist']} — {item['title']}: falta URL para el botón inline")
+              if not (record.get("cover") or {}).get("message_id"):
+                  errors.append(f"{item['artist']} — {item['title']}: falta message_id de portada")
+              if not (record.get("preview") or {}).get("message_id"):
+                  errors.append(f"{item['artist']} — {item['title']}: falta message_id del preview")
+
+              stored_id = song_data.get("id")
               if stored_id != item["release_track_id"]:
                   errors.append(
                       f"{item['artist']} — {item['title']}: ID persistido {stored_id!r} "
