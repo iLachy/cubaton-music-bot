@@ -34,6 +34,12 @@ class ScheduledWorkflowSafetyTests(unittest.TestCase):
         self.assertIn("len(releases['albums'])", WORKFLOW)
         self.assertNotIn("album_cache", WORKFLOW)
 
+    def test_each_cycle_refreshes_latest_persisted_state_before_bot(self):
+        self.assertLess(
+            WORKFLOW.index("run: git pull --ff-only origin main"),
+            WORKFLOW.index("run: python bot.py"),
+        )
+
     def test_uses_same_production_concurrency_group(self):
         self.assertIn("group: cubaton-music-bot", WORKFLOW)
         self.assertIn("cancel-in-progress: false", WORKFLOW)
