@@ -124,7 +124,7 @@ jobs:
               f"Preflight de producción OK: año {current_year}, "
               f"{len(releases.get('tracks', []))} IDs Deezer, "
               f"{len(messages.get('songs', {}))} publicaciones registradas, "
-              "cero envíos desconocidos."
+              "cero envíos ambiguos."
           )
           PY
 
