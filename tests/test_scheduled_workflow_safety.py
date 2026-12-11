@@ -5,6 +5,7 @@ import unittest
 
 
 WORKFLOW = Path(".github/workflows/run-bot.yml").read_text(encoding="utf-8")
+MANUAL_WORKFLOW = Path(".github/workflows/run-bot-once.yml").read_text(encoding="utf-8")
 
 
 class ScheduledWorkflowSafetyTests(unittest.TestCase):
@@ -39,6 +40,12 @@ class ScheduledWorkflowSafetyTests(unittest.TestCase):
             WORKFLOW.index("run: git pull --ff-only origin main"),
             WORKFLOW.index("run: python bot.py"),
         )
+
+    def test_manual_workflow_uses_same_state_sync_and_lock(self):
+        self.assertIn("git pull --ff-only origin main", MANUAL_WORKFLOW)
+        self.assertIn("group: cubaton-music-bot", MANUAL_WORKFLOW)
+        self.assertIn("cancel-in-progress: false", MANUAL_WORKFLOW)
+        self.assertIn('"sending", "sent", "failed", "unknown"', MANUAL_WORKFLOW)
 
     def test_uses_same_production_concurrency_group(self):
         self.assertIn("group: cubaton-music-bot", WORKFLOW)
