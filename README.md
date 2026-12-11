@@ -6,7 +6,7 @@ Deezer es la única fuente de detección de lanzamientos y la única autoridad p
 
 ## Funcionamiento
 
-1. GitHub Actions está preparado para ejecutar un ciclo cada 15 minutos. El job programado permanece bloqueado hasta que se habilite explícitamente la variable de Actions `ENABLE_PRODUCTION_SCHEDULE=true`.
+1. GitHub Actions ejecuta un ciclo automático cada 15 minutos desde la rama `main`.
 2. El bot consulta los catálogos Deezer de los artistas configurados y detecta canciones nuevas usando exclusivamente la fecha de lanzamiento de Deezer.
 3. Obtiene metadatos y portada de Deezer; intenta resolver un enlace YTM fiable para el botón inline y prepara el preview de audio (Apple Music → Deezer).
 4. Publica cada canción de forma secuencial:
@@ -19,7 +19,7 @@ Los workflows de producción son `.github/workflows/run-bot.yml` y `.github/work
 - `run-bot.yml` ejecuta **un solo ciclo** por invocación, con un cron de 15 minutos. Cada ejecución valida estado, consulta Deezer, publica si corresponde, guarda el estado y termina. Comparte un bloqueo de concurrencia con el workflow manual.
 - `run-bot-once.yml` permite iniciar manualmente un único ciclo, pero exige marcar la confirmación de producción.
 
-El calendario está configurado, pero el job programado se omite mientras no exista la variable de Actions `ENABLE_PRODUCTION_SCHEDULE` con el valor exacto `true`. No se crea esa variable automáticamente. Ambos workflows solo pueden ejecutarse desde `main`.
+El monitoreo automático está habilitado. El workflow programado solo se ejecuta desde `main` y comparte el bloqueo de concurrencia con el workflow manual. Para detener el monitoreo, deshabilita el workflow **Cubaton Music Bot** desde la pestaña Actions del repositorio; para reanudarlo, vuelve a habilitarlo.
 
 ## Recuperación y prevención de duplicados
 
@@ -61,13 +61,7 @@ Por compatibilidad, `config.py` también acepta `TELEGRAM_CHAT_ID` como nombre a
 
 ### Activación del monitoreo automático
 
-El cron de 15 minutos está preparado y bloqueado por defecto. Para activarlo más adelante:
-
-1. Abre **Settings → Secrets and variables → Actions → Variables** en el repositorio.
-2. Crea una variable de repositorio llamada `ENABLE_PRODUCTION_SCHEDULE`.
-3. Asigna el valor exacto `true`.
-
-Mientras la variable no exista o tenga otro valor, GitHub puede registrar el evento programado, pero el job de producción queda omitido y no consulta Deezer ni publica en Telegram. Para detener el monitoreo, elimina la variable o cambia su valor a `false`.
+El monitoreo automático está activo con un ciclo cada 15 minutos. Para pausarlo, abre **Actions → Cubaton Music Bot → … → Disable workflow**. Para reanudarlo, selecciona **Enable workflow**. El workflow manual de ejecución única permanece separado y sigue exigiendo confirmación explícita.
 
 GitHub Actions usa UTC para el cron si no se configura una zona horaria. Los eventos programados pueden retrasarse o perderse durante periodos de carga alta, así que 15 minutos es la frecuencia solicitada, no una garantía de ejecución puntual. Cada ciclo vuelve a consultar los catálogos actuales, por lo que no depende de que cada evento se ejecute exactamente a su hora.
 
