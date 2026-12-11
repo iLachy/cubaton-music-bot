@@ -1,0 +1,33 @@
+name: GitHub Scheduler Probe
+
+on:
+  # Prueba temporal e independiente del cron de producción.
+  schedule:
+    - cron: "8,23,38,53 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-scheduler-probe
+  cancel-in-progress: false
+
+jobs:
+  scheduler-probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Registrar disparo del programador
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+        run: |
+          echo "Scheduler probe started"
+          echo "UTC timestamp: $(date -u --iso-8601=seconds)"
+          echo "Event: ${EVENT_NAME}"
+          echo "Schedule: ${SCHEDULE:-manual}"
+          echo "Ref: ${REF}"
+          echo "Commit: ${SHA}"
