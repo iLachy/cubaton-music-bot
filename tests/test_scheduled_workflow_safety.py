@@ -12,12 +12,9 @@ class ScheduledWorkflowSafetyTests(unittest.TestCase):
     def test_schedule_runs_every_fifteen_minutes(self):
         self.assertIn('cron: "*/15 * * * *"', WORKFLOW)
 
-    def test_production_schedule_is_disabled_without_explicit_variable(self):
-        self.assertIn(
-            "vars.ENABLE_PRODUCTION_SCHEDULE == 'true'",
-            WORKFLOW,
-        )
-        self.assertIn("github.ref == 'refs/heads/main'", WORKFLOW)
+    def test_production_schedule_is_enabled_on_main(self):
+        self.assertIn("if: github.ref == 'refs/heads/main'", WORKFLOW)
+        self.assertNotIn("ENABLE_PRODUCTION_SCHEDULE", WORKFLOW)
 
     def test_each_invocation_runs_exactly_one_bot_cycle(self):
         self.assertEqual(WORKFLOW.count("run: python bot.py"), 1)
