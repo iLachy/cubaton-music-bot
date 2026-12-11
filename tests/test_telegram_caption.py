@@ -19,7 +19,6 @@ class TelegramCaptionTests(unittest.TestCase):
             bot._crear_caption_publicacion(self.sample_song()),
             (
                 "🎤 Bebeshito, El Dany MG, DJ Honda\n"
-                "\n"
                 "<blockquote>🎵 <b>Rico Y Suave (Prod. by Dj Honda)</b></blockquote>\n"
                 "📀 <i>El Comboy EP 1</i>\n"
                 "\n"
