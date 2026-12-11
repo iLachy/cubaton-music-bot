@@ -16,7 +16,7 @@ Deezer es la única fuente de detección de lanzamientos y la única autoridad p
 
 Los workflows de producción son `.github/workflows/run-bot.yml` y `.github/workflows/run-bot-once.yml`:
 
-- `run-bot.yml` ejecuta **un solo ciclo** por invocación, con un cron de 15 minutos. Cada ejecución valida estado, consulta Deezer, publica si corresponde, guarda el estado y termina. Comparte un bloqueo de concurrencia con el workflow manual.
+- `run-bot.yml` ejecuta **un solo ciclo** por invocación, con un cron cada 15 minutos, en los minutos 03, 18, 33 y 48 de cada hora UTC. Cada ejecución valida estado, consulta Deezer, publica si corresponde, guarda el estado y termina. Comparte un bloqueo de concurrencia con el workflow manual.
 - `run-bot-once.yml` permite iniciar manualmente un único ciclo, pero exige marcar la confirmación de producción.
 
 El monitoreo automático está habilitado. El workflow programado solo se ejecuta desde `main` y comparte el bloqueo de concurrencia con el workflow manual. Para detener el monitoreo, deshabilita el workflow **Cubaton Music Bot** desde la pestaña Actions del repositorio; para reanudarlo, vuelve a habilitarlo.
@@ -63,7 +63,7 @@ Por compatibilidad, `config.py` también acepta `TELEGRAM_CHAT_ID` como nombre a
 
 El monitoreo automático está activo con un ciclo cada 15 minutos. Para pausarlo, abre **Actions → Cubaton Music Bot → … → Disable workflow**. Para reanudarlo, selecciona **Enable workflow**. El workflow manual de ejecución única permanece separado y sigue exigiendo confirmación explícita.
 
-GitHub Actions usa UTC para el cron si no se configura una zona horaria. Los eventos programados pueden retrasarse o perderse durante periodos de carga alta, así que 15 minutos es la frecuencia solicitada, no una garantía de ejecución puntual. Cada ciclo vuelve a consultar los catálogos actuales, por lo que no depende de que cada evento se ejecute exactamente a su hora.
+GitHub Actions usa UTC para el cron si no se configura una zona horaria. El calendario usa los minutos 03, 18, 33 y 48 para evitar el inicio exacto de cada hora, cuando suele haber más carga. Los eventos programados pueden retrasarse o perderse durante periodos de carga alta, así que 15 minutos es la frecuencia solicitada, no una garantía de ejecución puntual. Cada ciclo vuelve a consultar los catálogos actuales, por lo que no depende de que cada evento se ejecute exactamente a su hora.
 
 ### Variables de configuración
 
