@@ -1,0 +1,150 @@
+name: Cubaton Music Bot — Telegram publication test
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_test:
+        description: "Confirmo publicar exactamente 3 canciones de prueba en el canal real"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cubaton-music-bot
+  cancel-in-progress: false
+
+jobs:
+  telegram-publication-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Descargar rama temporal
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Configurar Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+
+      - name: Validar código y tests
+        run: |
+          python -m py_compile bot.py telegram_message_state.py scripts/prepare_telegram_publish_test.py
+          python -m unittest discover -s tests -v
+
+      - name: Preparar tres casos controlados
+        env:
+          CONFIRM_TEST: ${{ inputs.confirm_test }}
+        run: |
+          set -euo pipefail
+          test "$CONFIRM_TEST" = "true" || {
+            echo "::error::Falta confirmación explícita de la prueba de publicaciones."
+            exit 1
+          }
+          python scripts/prepare_telegram_publish_test.py
+
+      - name: Mostrar selección prevista
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          manifest = json.loads(Path("artifacts/telegram_publish_test_manifest.json").read_text())
+          for item in manifest["selected"]:
+              print(
+                  f"{item['artist']} | {item['title']} | "
+                  f"{item['album_title']} | Deezer {item['release_track_id']}"
+              )
+          PY
+
+      - name: Ejecutar bot y publicar en el canal real
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_ALERT_CHAT_ID: ${{ secrets.TELEGRAM_ALERT_CHAT_ID }}
+        run: python bot.py
+
+      - name: Verificar las tres publicaciones
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          manifest = json.loads(Path("artifacts/telegram_publish_test_manifest.json").read_text())
+          telegram = json.loads(Path("state/telegram_messages.json").read_text())
+          releases = json.loads(Path("state/releases.json").read_text())
+          songs = telegram.get("songs", {})
+          errors = []
+
+          for item in manifest["selected"]:
+              key = item["song_key"]
+              record = songs.get(key)
+              if not isinstance(record, dict):
+                  errors.append(f"{item['artist']} — {item['title']}: no existe registro Telegram ({key})")
+                  continue
+
+              cover = (record.get("cover") or {}).get("status")
+              preview = (record.get("preview") or {}).get("status")
+              if cover != "sent":
+                  errors.append(f"{item['artist']} — {item['title']}: portada={cover!r}, se esperaba 'sent'")
+              if preview not in ("sent", "not_available"):
+                  errors.append(f"{item['artist']} — {item['title']}: preview={preview!r}")
+
+              stored_id = (record.get("song_data") or {}).get("id")
+              if stored_id != item["release_track_id"]:
+                  errors.append(
+                      f"{item['artist']} — {item['title']}: ID persistido {stored_id!r} "
+                      f"no coincide con {item['release_track_id']!r}"
+                  )
+              if item["release_track_id"] not in releases.get("tracks", []):
+                  errors.append(f"{item['artist']} — {item['title']}: ID no quedó guardado en releases.json")
+
+              print(
+                  f"{item['artist']} — {item['title']}: "
+                  f"portada={cover}, preview={preview}, "
+                  f"message_id portada={(record.get('cover') or {}).get('message_id')}, "
+                  f"preview={(record.get('preview') or {}).get('message_id')}"
+              )
+
+          if errors:
+              for error in errors:
+                  print(f"ERROR: {error}")
+              raise SystemExit("La prueba de publicación no superó todas las verificaciones.")
+
+          print("OK: las tres canciones se publicaron y sus estados quedaron persistidos.")
+          PY
+
+      - name: Persistir estado únicamente en la rama temporal
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f state/releases.json ]; then
+            git add state/releases.json
+          fi
+          if [ -f state/telegram_messages.json ]; then
+            git add state/telegram_messages.json
+          fi
+          if git diff --cached --quiet; then
+            echo "No hay cambios de estado que guardar."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+users.noreply.github.com"
+          git commit -m "Guardar resultados de prueba Telegram"
+          BRANCH="${GITHUB_REF_NAME}"
+          git pull --rebase origin "$BRANCH"
+          git push origin "HEAD:$BRANCH"
+
+      - name: Guardar manifiesto de la prueba
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: telegram-publication-test-manifest
+          path: artifacts/telegram_publish_test_manifest.json
+          if-no-files-found: warn
