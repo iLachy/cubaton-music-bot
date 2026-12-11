@@ -9,17 +9,14 @@ on:
 permissions:
   contents: write
 
-# Comparte el bloqueo con el workflow manual de producción.
-# Nunca se ejecutan dos ciclos de producción en paralelo.
-concurrency:
-  group: cubaton-music-bot
-  cancel-in-progress: false
-
 jobs:
   ejecutar-bot:
     # El cron queda preparado, pero NO publica hasta que el propietario
     # cree la variable de Actions ENABLE_PRODUCTION_SCHEDULE=true.
     if: github.ref == 'refs/heads/main' && vars.ENABLE_PRODUCTION_SCHEDULE == 'true'
+    concurrency:
+      group: cubaton-music-bot
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
