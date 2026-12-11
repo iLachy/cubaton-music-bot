@@ -71,7 +71,7 @@ jobs:
               )
           if not isinstance(releases.get("tracks"), list):
               raise SystemExit("La lista de IDs Deezer no es válida.")
-          if not isinstance(releases.get("album_cache"), dict):
+          if not isinstance(releases.get("albums"), dict):
               raise SystemExit("La caché de álbumes Deezer no es válida.")
 
           messages = json.loads(message_path.read_text(encoding="utf-8"))
@@ -116,7 +116,7 @@ jobs:
           print(
               f"Preflight OK: año {current_year}, "
               f"{len(releases['tracks'])} IDs Deezer, "
-              f"{len(releases['album_cache'])} álbumes en caché, "
+              f"{len(releases['albums'])} álbumes en caché, "
               f"{len(messages['songs'])} canciones registradas y "
               "ningún envío ambiguo."
           )
