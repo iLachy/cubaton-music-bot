@@ -4,7 +4,7 @@ on:
   # Un ciclo completo cada 15 minutos. GitHub puede retrasar o descartar
   # eventos programados durante periodos de alta carga.
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "3,18,33,48 * * * *"
 
 permissions:
   contents: write
