@@ -5,6 +5,10 @@ on:
     branches:
       - "fix/**"
       - main
+    # Los cambios automáticos de estado no requieren reinstalar dependencias
+    # ni ejecutar la suite completa; los PR y cambios de código sí se validan.
+    paths-ignore:
+      - "state/**"
   pull_request:
     branches:
       - main
