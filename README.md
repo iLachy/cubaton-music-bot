@@ -102,6 +102,7 @@ cubaton-music-bot/
 └── .github/
     └── workflows/
         ├── run-bot.yml
+        ├── run-bot-once.yml
         └── test-publication-state.yml
 ```
 
