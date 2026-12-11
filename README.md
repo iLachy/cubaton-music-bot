@@ -6,7 +6,7 @@ Deezer es la única fuente de detección de lanzamientos y la única autoridad p
 
 ## Funcionamiento
 
-1. GitHub Actions inicia el bot mediante ejecución manual (`workflow_dispatch`). A fecha de diciembre de 2026 no hay un calendario automático activo.
+1. GitHub Actions está preparado para ejecutar un ciclo cada 15 minutos. El job programado permanece bloqueado hasta que se habilite explícitamente la variable de Actions `ENABLE_PRODUCTION_SCHEDULE=true`.
 2. El bot consulta los catálogos Deezer de los artistas configurados y detecta canciones nuevas usando exclusivamente la fecha de lanzamiento de Deezer.
 3. Obtiene metadatos y portada de Deezer; intenta resolver un enlace YTM fiable para el botón inline y prepara el preview de audio (Apple Music → Deezer).
 4. Publica cada canción de forma secuencial:
@@ -14,7 +14,12 @@ Deezer es la única fuente de detección de lanzamientos y la única autoridad p
    - Mensaje independiente con el preview y el botón de escucha, cuando hay preview.
 5. Guarda el estado de cada mensaje y sincroniza los archivos de estado con GitHub.
 
-Los workflows de producción son `.github/workflows/run-bot.yml` y `.github/workflows/run-bot-once.yml`. El primero ejecuta ciclos durante un máximo aproximado de 5 horas y 35 minutos, consultando el catálogo cada 5 minutos; el segundo realiza un único ciclo con confirmación explícita. Ambos se inician manualmente y comparten un bloqueo de concurrencia. No hay ningún `schedule` activo actualmente. Por seguridad, ambos workflows solo pueden ejecutarse desde `main`.
+Los workflows de producción son `.github/workflows/run-bot.yml` y `.github/workflows/run-bot-once.yml`:
+
+- `run-bot.yml` ejecuta **un solo ciclo** por invocación, con un cron de 15 minutos. Cada ejecución valida estado, consulta Deezer, publica si corresponde, guarda el estado y termina. Comparte un bloqueo de concurrencia con el workflow manual.
+- `run-bot-once.yml` permite iniciar manualmente un único ciclo, pero exige marcar la confirmación de producción.
+
+El calendario está configurado, pero el job programado se omite mientras no exista la variable de Actions `ENABLE_PRODUCTION_SCHEDULE` con el valor exacto `true`. No se crea esa variable automáticamente. Ambos workflows solo pueden ejecutarse desde `main`.
 
 ## Recuperación y prevención de duplicados
 
@@ -54,6 +59,18 @@ Ambos archivos se escriben mediante reemplazo atómico. Si un archivo de estado 
 
 Por compatibilidad, `config.py` también acepta `TELEGRAM_CHAT_ID` como nombre alternativo antiguo para el chat de alertas. El canal de publicación está fijado en `config.py` como `@Cubaton_Music`.
 
+### Activación del monitoreo automático
+
+El cron de 15 minutos está preparado y bloqueado por defecto. Para activarlo más adelante:
+
+1. Abre **Settings → Secrets and variables → Actions → Variables** en el repositorio.
+2. Crea una variable de repositorio llamada `ENABLE_PRODUCTION_SCHEDULE`.
+3. Asigna el valor exacto `true`.
+
+Mientras la variable no exista o tenga otro valor, GitHub puede registrar el evento programado, pero el job de producción queda omitido y no consulta Deezer ni publica en Telegram. Para detener el monitoreo, elimina la variable o cambia su valor a `false`.
+
+GitHub Actions usa UTC para el cron si no se configura una zona horaria. Los eventos programados pueden retrasarse o perderse durante periodos de carga alta, así que 15 minutos es la frecuencia solicitada, no una garantía de ejecución puntual. Cada ciclo vuelve a consultar los catálogos actuales, por lo que no depende de que cada evento se ejecute exactamente a su hora.
+
 ### Variables de configuración
 
 | Variable | Descripción | Valor actual |
@@ -80,7 +97,8 @@ cubaton-music-bot/
 ├── tests/
 │   ├── test_release_state.py
 │   ├── test_telegram_message_state.py
-│   └── test_telegram_send_tracking.py
+│   ├── test_telegram_send_tracking.py
+│   └── test_scheduled_workflow_safety.py
 └── .github/
     └── workflows/
         ├── run-bot.yml
@@ -101,7 +119,7 @@ python -m py_compile bot.py telegram_message_state.py
 python -m unittest discover -s tests -v
 ```
 
-El workflow `.github/workflows/test-publication-state.yml` ejecuta estas validaciones al actualizar ramas `fix/**` o `main`, al abrir o actualizar un pull request hacia `main`, o manualmente.
+El workflow `.github/workflows/test-publication-state.yml` ejecuta estas validaciones al actualizar ramas `fix/**` o `main`, al abrir o actualizar un pull request hacia `main`, o manualmente. Los commits que solo modifican `state/**` no disparan una reinstalación y auditoría completa de dependencias.
 
 ## Añadir un artista
 
