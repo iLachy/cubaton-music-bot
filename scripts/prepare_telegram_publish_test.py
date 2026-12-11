@@ -14,6 +14,10 @@ import time
 import unicodedata
 from datetime import date, datetime, timezone
 from pathlib import Path
+import sys
+
+# Ejecutado como script, Python añade scripts/ a sys.path; incorporar la raíz del repo.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import requests
 
