@@ -10,7 +10,7 @@ MANUAL_WORKFLOW = Path(".github/workflows/run-bot-once.yml").read_text(encoding=
 
 class ScheduledWorkflowSafetyTests(unittest.TestCase):
     def test_schedule_runs_every_fifteen_minutes(self):
-        self.assertIn('cron: "*/15 * * * *"', WORKFLOW)
+        self.assertIn('cron: "3,18,33,48 * * * *"', WORKFLOW)
 
     def test_production_schedule_is_enabled_on_main(self):
         self.assertIn("if: github.ref == 'refs/heads/main'", WORKFLOW)
