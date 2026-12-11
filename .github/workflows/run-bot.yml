@@ -71,7 +71,7 @@ jobs:
               )
           if not isinstance(releases.get("tracks"), list):
               raise SystemExit("La lista de IDs Deezer no es válida.")
-          if not isinstance(releases.get("albums"), dict):
+          if not isinstance(releases.get("albums"), list):
               raise SystemExit("La caché de álbumes Deezer no es válida.")
 
           messages = json.loads(message_path.read_text(encoding="utf-8"))
