@@ -1,26 +1,36 @@
 name: Cubaton Music Bot
 
 on:
-  # El bot solo se inicia manualmente mientras se realizan pruebas.
-  workflow_dispatch:
+  # Un ciclo completo cada 15 minutos. GitHub puede retrasar o descartar
+  # eventos programados durante periodos de alta carga.
+  schedule:
+    - cron: "*/15 * * * *"
 
 permissions:
   contents: write
 
-# Evita ciclos simultáneos. Las ejecuciones manuales adicionales esperan su turno.
-concurrency:
-  group: cubaton-music-bot
-  cancel-in-progress: false
-
 jobs:
   ejecutar-bot:
-    if: github.ref == 'refs/heads/main'
+    # El cron queda preparado, pero NO publica hasta que el propietario
+    # cree la variable de Actions ENABLE_PRODUCTION_SCHEDULE=true.
+    if: github.ref == 'refs/heads/main' && vars.ENABLE_PRODUCTION_SCHEDULE == 'true'
+    concurrency:
+      group: cubaton-music-bot
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 355
+    timeout-minutes: 45
 
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+
+      # Una ejecución puede haber esperado detrás del workflow manual.
+      # Actualiza código y estado antes de leerlos para no usar una copia antigua.
+      - name: Sincronizar con el main más reciente
+        run: git pull --ff-only origin main
 
       - name: Configurar Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -31,105 +41,103 @@ jobs:
       - name: Instalar dependencias
         run: pip install -r requirements.txt
 
-      - name: Validar código y estado granular
+      - name: Validar código y pruebas
         run: |
           python -m py_compile bot.py telegram_message_state.py
           python -m unittest discover -s tests -v
 
-      - name: Ciclo del bot (cada 5 minutos durante unas 5 h 35 min)
-        shell: bash
+      - name: Verificar configuración y estado de producción
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          from datetime import datetime, timezone
+          from pathlib import Path
+          from config import BUSCAR_EN_DEEZER
+
+          if BUSCAR_EN_DEEZER is not True:
+              raise SystemExit("Detector Deezer desactivado; se cancela el ciclo.")
+
+          release_path = Path("state/releases.json")
+          message_path = Path("state/telegram_messages.json")
+          if not release_path.is_file() or not message_path.is_file():
+              raise SystemExit("Falta un archivo de estado; no se crea una línea base.")
+
+          releases = json.loads(release_path.read_text(encoding="utf-8"))
+          if not isinstance(releases, dict) or releases.get("version") != 3:
+              raise SystemExit("El estado anual no es versión 3.")
+          current_year = datetime.now(timezone.utc).year
+          if releases.get("year") != current_year:
+              raise SystemExit(
+                  f"El estado anual corresponde a {releases.get('year')}, "
+                  f"no a {current_year}."
+              )
+          if not isinstance(releases.get("tracks"), list):
+              raise SystemExit("La lista de IDs Deezer no es válida.")
+          if not isinstance(releases.get("albums"), list):
+              raise SystemExit("La caché de álbumes Deezer no es válida.")
+
+          messages = json.loads(message_path.read_text(encoding="utf-8"))
+          if not isinstance(messages, dict) or not isinstance(messages.get("songs"), dict):
+              raise SystemExit("El estado granular de Telegram no es válido.")
+
+          ambiguous = []
+          for key, song in messages["songs"].items():
+              if not isinstance(song, dict):
+                  raise SystemExit(f"Registro de publicación inválido: {key}")
+              for step_name in ("cover", "preview"):
+                  step = song.get(step_name)
+                  if not isinstance(step, dict):
+                      raise SystemExit(f"Falta el paso {step_name} de {key}.")
+                  status = step.get("status")
+                  if status not in {
+                      "pending", "sending", "sent", "failed", "unknown",
+                      "not_available",
+                  }:
+                      raise SystemExit(
+                          f"Estado no reconocido en {key}/{step_name}: {status!r}"
+                      )
+                  if status in {"sending", "unknown"}:
+                      ambiguous.append(f"{key}:{step_name}={status}")
+                  if status == "sent":
+                      message_id = step.get("message_id")
+                      if not isinstance(message_id, int) or message_id <= 0:
+                          raise SystemExit(
+                              f"message_id inválido en {key}/{step_name}."
+                          )
+                  if status == "not_available" and step_name != "preview":
+                      raise SystemExit(
+                          f"not_available no es válido para {key}/{step_name}."
+                      )
+
+          if ambiguous:
+              raise SystemExit(
+                  "Hay envíos interrumpidos o ambiguos; se requiere revisión manual: "
+                  + ", ".join(ambiguous[:20])
+              )
+
+          print(
+              f"Preflight OK: año {current_year}, "
+              f"{len(releases['tracks'])} IDs Deezer, "
+              f"{len(releases['albums'])} álbumes en caché, "
+              f"{len(messages['songs'])} canciones registradas y "
+              "ningún envío ambiguo."
+          )
+          PY
+
+      - name: Ejecutar un único ciclo de detección y publicación
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_ALERT_CHAT_ID: ${{ secrets.TELEGRAM_ALERT_CHAT_ID }}
-        run: |
-          set -euo pipefail
+        run: python bot.py
 
-          INTERVALO=300
-          DURACION_MAX=20100
-          FALLOS_SEGUIDOS=0
-          BRANCH="${GITHUB_REF_NAME}"
-
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          persist_state() {
-            if [ -f state/releases.json ]; then
-              git add state/releases.json
-            fi
-            if [ -f state/telegram_messages.json ]; then
-              git add state/telegram_messages.json
-            fi
-
-            if git diff --cached --quiet; then
-              echo "No hay cambios de estado que guardar."
-              return 0
-            fi
-
-            git commit -m "Actualizar estado de publicaciones"
-
-            if ! git pull --rebase origin "$BRANCH"; then
-              git rebase --abort || true
-              echo "::error::No se pudo integrar el estado remoto. No se continuará."
-              return 1
-            fi
-
-            if ! git push origin "HEAD:$BRANCH"; then
-              echo "El primer push falló; se intentará sincronizar y repetir una vez."
-              if ! git pull --rebase origin "$BRANCH"; then
-                git rebase --abort || true
-                echo "::error::Falló la sincronización tras el primer push."
-                return 1
-              fi
-              if ! git push origin "HEAD:$BRANCH"; then
-                echo "::error::No se pudo persistir el estado en GitHub."
-                return 1
-              fi
-            fi
-          }
-
-          while [ "$SECONDS" -lt "$DURACION_MAX" ]; do
-            INICIO=$SECONDS
-            echo "::group::Ejecución $(date -u '+%Y-%m-%d %H:%M:%S') UTC"
-
-            # No ejecutar el bot sobre una copia desactualizada del estado.
-            git pull --rebase --autostash origin "$BRANCH"
-
-            if python bot.py; then
-              FALLOS_SEGUIDOS=0
-            else
-              FALLOS_SEGUIDOS=$((FALLOS_SEGUIDOS + 1))
-              echo "El bot terminó con error ($FALLOS_SEGUIDOS seguido/s)."
-            fi
-
-            # Un fallo de persistencia detiene el ciclo: no se permite
-            # continuar con un estado local que no quedó guardado en GitHub.
-            persist_state
-            echo "::endgroup::"
-
-            if [ "$FALLOS_SEGUIDOS" -ge 3 ]; then
-              echo "::error::El bot falló 3 veces seguidas; se detiene el ciclo."
-              exit 1
-            fi
-
-            ESPERA=$((INTERVALO - (SECONDS - INICIO)))
-            if [ "$ESPERA" -lt 30 ]; then ESPERA=30; fi
-            sleep "$ESPERA"
-          done
-
-      - name: Guardar estado pendiente
+      # Siempre intenta persistir el estado, incluso si bot.py falla tras
+      # una publicación parcial. Nunca vuelve a enviar mensajes aquí.
+      - name: Persistir estado de producción
         if: always()
         shell: bash
         run: |
           set -euo pipefail
-
-          if [ ! -f state/releases.json ] && [ ! -f state/telegram_messages.json ]; then
-            echo "No hay archivos de estado para persistir."
-            exit 0
-          fi
-
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          BRANCH="${GITHUB_REF_NAME}"
 
           if [ -f state/releases.json ]; then
             git add state/releases.json
@@ -139,24 +147,28 @@ jobs:
           fi
 
           if git diff --cached --quiet; then
-            echo "No hay cambios de estado pendientes."
+            echo "No hay cambios de estado para persistir."
             exit 0
           fi
 
-          git commit -m "Guardar estado pendiente de publicaciones"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Actualizar estado de publicaciones"
 
-          if ! git pull --rebase origin "$BRANCH"; then
-            git rebase --abort || true
-            echo "::error::No se pudo integrar el estado pendiente."
-            exit 1
-          fi
-
-          if ! git push origin "HEAD:$BRANCH"; then
-            echo "El push final falló; se intentará sincronizar y repetir una vez."
-            if ! git pull --rebase origin "$BRANCH"; then
+          # Se reintenta únicamente la sincronización Git. No se reintentan
+          # publicaciones de Telegram si el resultado de envío es ambiguo.
+          for intento in 1 2 3; do
+            if ! git pull --rebase origin main; then
               git rebase --abort || true
-              echo "::error::Falló la sincronización del estado pendiente."
-              exit 1
+              echo "No se pudo integrar main (intento $intento/3)."
+            elif git push origin HEAD:main; then
+              echo "Estado de producción guardado en main."
+              exit 0
+            else
+              echo "No se pudo enviar el estado (intento $intento/3)."
             fi
-            git push origin "HEAD:$BRANCH"
-          fi
+            sleep $((intento * 2))
+          done
+
+          echo "::error::No se pudo persistir el estado tras 3 intentos."
+          exit 1
