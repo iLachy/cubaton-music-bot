@@ -76,17 +76,48 @@ jobs:
               raise SystemExit(
                   f"El estado anual corresponde a {releases.get('year')}, no a {current_year}."
               )
+          if not isinstance(releases.get("tracks"), list):
+              raise SystemExit("La lista de IDs Deezer no es válida.")
+          if not isinstance(releases.get("albums"), list):
+              raise SystemExit("La caché de álbumes Deezer no es válida.")
 
           messages = json.loads(message_path.read_text(encoding="utf-8"))
-          unknown = []
-          for key, song in messages.get("songs", {}).items():
-              for step in ("cover", "preview"):
-                  if (song.get(step) or {}).get("status") == "unknown":
-                      unknown.append(f"{key}:{step}")
-          if unknown:
+          if not isinstance(messages, dict) or not isinstance(messages.get("songs"), dict):
+              raise SystemExit("El estado granular de Telegram no es válido.")
+
+          ambiguous = []
+          for key, song in messages["songs"].items():
+              if not isinstance(song, dict):
+                  raise SystemExit(f"Registro de publicación inválido: {key}")
+              for step_name in ("cover", "preview"):
+                  step = song.get(step_name)
+                  if not isinstance(step, dict):
+                      raise SystemExit(f"Falta el paso {step_name} de {key}.")
+                  status = step.get("status")
+                  if status not in {
+                      "pending", "sending", "sent", "failed", "unknown",
+                      "not_available",
+                  }:
+                      raise SystemExit(
+                          f"Estado no reconocido en {key}/{step_name}: {status!r}"
+                      )
+                  if status in {"sending", "unknown"}:
+                      ambiguous.append(f"{key}:{step_name}={status}")
+                  if status == "sent":
+                      message_id = step.get("message_id")
+                      if not isinstance(message_id, int) or message_id <= 0:
+                          raise SystemExit(
+                              f"message_id inválido en {key}/{step_name}."
+                          )
+                  if status == "not_available" and step_name != "preview":
+                      raise SystemExit(
+                          f"not_available no es válido para {key}/{step_name}."
+                      )
+
+          if ambiguous:
               raise SystemExit(
-                  "Hay envíos Telegram con resultado desconocido; revisar manualmente: "
-                  + ", ".join(unknown[:20])
+                  "Hay envíos interrumpidos o ambiguos; revisar manualmente: "
+                  + ", ".join(ambiguous[:20])
               )
 
           print(
