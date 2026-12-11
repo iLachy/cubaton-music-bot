@@ -1,0 +1,131 @@
+name: Cubaton Music Bot — controlled one-shot
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_production:
+        description: "Confirmo que esta ejecución puede publicar en Telegram y guardar el estado"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+# Comparte el mismo bloqueo que el workflow largo para evitar ejecuciones simultáneas.
+concurrency:
+  group: cubaton-music-bot
+  cancel-in-progress: false
+
+jobs:
+  ejecutar-una-vez:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Configurar Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+
+      - name: Validar código y tests
+        run: |
+          python -m py_compile bot.py telegram_message_state.py
+          python -m unittest discover -s tests -v
+
+      - name: Verificar autorización y estado antes de producción
+        env:
+          CONFIRM_PRODUCTION: ${{ inputs.confirm_production }}
+        run: |
+          set -euo pipefail
+          test "$CONFIRM_PRODUCTION" = "true" || {
+            echo "::error::Ejecución cancelada: falta confirmación explícita de producción."
+            exit 1
+          }
+          python - <<'PY'
+          import json
+          from datetime import datetime, timezone
+          from pathlib import Path
+          from config import BUSCAR_EN_DEEZER
+
+          if BUSCAR_EN_DEEZER is not True:
+              raise SystemExit("Detector Deezer desactivado; se cancela la ejecución.")
+
+          release_path = Path("state/releases.json")
+          message_path = Path("state/telegram_messages.json")
+          if not release_path.is_file() or not message_path.is_file():
+              raise SystemExit("Falta un archivo de estado de producción; no se crea una línea base.")
+
+          releases = json.loads(release_path.read_text(encoding="utf-8"))
+          if releases.get("version") != 3:
+              raise SystemExit("El estado anual no es versión 3.")
+          current_year = datetime.now(timezone.utc).year
+          if releases.get("year") != current_year:
+              raise SystemExit(
+                  f"El estado anual corresponde a {releases.get('year')}, no a {current_year}."
+              )
+
+          messages = json.loads(message_path.read_text(encoding="utf-8"))
+          unknown = []
+          for key, song in messages.get("songs", {}).items():
+              for step in ("cover", "preview"):
+                  if (song.get(step) or {}).get("status") == "unknown":
+                      unknown.append(f"{key}:{step}")
+          if unknown:
+              raise SystemExit(
+                  "Hay envíos Telegram con resultado desconocido; revisar manualmente: "
+                  + ", ".join(unknown[:20])
+              )
+
+          print(
+              f"Preflight de producción OK: año {current_year}, "
+              f"{len(releases.get('tracks', []))} IDs Deezer, "
+              f"{len(messages.get('songs', {}))} publicaciones registradas, "
+              "cero envíos desconocidos."
+          )
+          PY
+
+      - name: Ejecutar un único ciclo del bot
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_ALERT_CHAT_ID: ${{ secrets.TELEGRAM_ALERT_CHAT_ID }}
+        run: python bot.py
+
+      # Persiste el estado incluso si el bot falla tras una publicación parcial.
+      # No reintenta mensajes: los estados "unknown" se revisan manualmente.
+      - name: Persistir estado de producción
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [ -f state/releases.json ]; then
+            git add state/releases.json
+          fi
+          if [ -f state/telegram_messages.json ]; then
+            git add state/telegram_messages.json
+          fi
+
+          if git diff --cached --quiet; then
+            echo "No hay cambios de estado que guardar."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Actualizar estado tras ejecución controlada"
+
+          BRANCH="${GITHUB_REF_NAME}"
+          if ! git pull --rebase origin "$BRANCH"; then
+            git rebase --abort || true
+            echo "::error::No se pudo integrar el estado remoto; se detiene la persistencia."
+            exit 1
+          fi
+          git push origin "HEAD:$BRANCH"
