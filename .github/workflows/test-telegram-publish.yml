@@ -44,6 +44,10 @@ jobs:
           CONFIRM_TEST: ${{ inputs.confirm_test }}
         run: |
           set -euo pipefail
+          test "$GITHUB_REF_NAME" = "test/telegram-publish-2026-12-11" || {
+            echo "::error::Esta prueba solo puede ejecutarse en la rama temporal autorizada."
+            exit 1
+          }
           test "$CONFIRM_TEST" = "true" || {
             echo "::error::Falta confirmación explícita de la prueba de publicaciones."
             exit 1
