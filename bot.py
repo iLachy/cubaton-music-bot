@@ -144,7 +144,6 @@ def _crear_caption_publicacion(cancion):
 
     return (
         f"🎤 {artistas}\n"
-        f"\n"
         f"<blockquote>🎵 <b>{titulo}</b></blockquote>\n"
         f"📀 <i>{nombre_publicacion}</i>\n"
         f"\n"
