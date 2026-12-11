@@ -6,7 +6,7 @@ Deezer es la única fuente de detección de lanzamientos y la única autoridad p
 
 ## Funcionamiento
 
-1. GitHub Actions inicia el bot por programación horaria o manualmente.
+1. GitHub Actions inicia el bot mediante ejecución manual (`workflow_dispatch`). A fecha de diciembre de 2026 no hay un calendario automático activo.
 2. El bot consulta los catálogos Deezer de los artistas configurados y detecta canciones nuevas usando exclusivamente la fecha de lanzamiento de Deezer.
 3. Obtiene metadatos y portada de Deezer; intenta resolver un enlace YTM fiable para el botón inline y prepara el preview de audio (Apple Music → Deezer).
 4. Publica cada canción de forma secuencial:
@@ -14,7 +14,7 @@ Deezer es la única fuente de detección de lanzamientos y la única autoridad p
    - Mensaje independiente con el preview y el botón de escucha, cuando hay preview.
 5. Guarda el estado de cada mensaje y sincroniza los archivos de estado con GitHub.
 
-El workflow de producción es `.github/workflows/run-bot.yml`. Ejecuta ciclos de aproximadamente 5 horas y 35 minutos, consulta el catálogo cada 5 minutos y se relanza al terminar. También tiene una ejecución horaria de seguridad. La concurrencia está limitada para evitar dos ciclos simultáneos.
+Los workflows de producción son `.github/workflows/run-bot.yml` y `.github/workflows/run-bot-once.yml`. El primero ejecuta ciclos durante un máximo aproximado de 5 horas y 35 minutos, consultando el catálogo cada 5 minutos; el segundo realiza un único ciclo con confirmación explícita. Ambos se inician manualmente y comparten un bloqueo de concurrencia. No hay ningún `schedule` activo actualmente. Por seguridad, ambos workflows solo pueden ejecutarse desde `main`.
 
 ## Recuperación y prevención de duplicados
 
@@ -63,7 +63,7 @@ Por compatibilidad, `config.py` también acepta `TELEGRAM_CHAT_ID` como nombre a
 | `ENVIAR_PREVIEW_AUDIO` | Habilita la búsqueda y publicación de previews. | `True` |
 | `BOTON_EN_POST` | Añade también el botón de escucha al mensaje principal. | `False` |
 | `PAUSA_ENTRE_PUBLICACIONES` | Pausa entre canciones. | `2` segundos |
-| `BUSCAR_EN_DEEZER` | Habilita el detector único Deezer. Mientras permanezca en `False`, el detector de producción queda desactivado y no se usa YTM como alternativa. | `False` |
+| `BUSCAR_EN_DEEZER` | Habilita el detector único Deezer. Deezer es la única fuente de detección; YTM no se usa como alternativa. | `True` |
 
 ## Estructura relevante
 
@@ -116,7 +116,7 @@ Edita `artists.py` y añade un diccionario a `ARTISTAS`:
 
 `deezer_id` es necesario para la detección automática. Un artista sin perfil Deezer verificado permanece en el roster y se marca para revisión manual; nunca se le asigna un perfil dudoso ni se usa YouTube Music como detector alternativo. Los antiguos campos de canal de YouTube Music no participan en la detección.
 
-La versión 3 de `state/releases.json` conserva únicamente IDs de pistas Deezer del año vigente y una caché de IDs de álbum por perfil, para no volver a inspeccionar álbumes ya procesados. La línea base inicial contiene los 554 IDs únicos de 2026 detectados en la auditoría. Los lanzamientos nuevos se incorporan al completar su publicación. Al cambiar el año UTC, el bot crea automáticamente una nueva línea base anual sin reutilizar IDs de años anteriores.
+La versión 3 de `state/releases.json` conserva únicamente IDs de pistas Deezer del año vigente y una caché de IDs de álbum por perfil, para no volver a inspeccionar álbumes ya procesados. El estado de producción revisado en diciembre de 2026 conserva 592 IDs únicos de pistas Deezer para el año vigente. Los lanzamientos nuevos se incorporan al completar su publicación. Al cambiar el año UTC, el bot crea automáticamente una nueva línea base anual sin reutilizar IDs de años anteriores.
 
 ## Logging y alertas
 
