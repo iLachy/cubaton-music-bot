@@ -1,5 +1,109 @@
 {
   "songs": {
+    "k:bebeshito, el dany mg, dj honda|rico y suave (prod. by dj honda)": {
+      "artists": "Bebeshito, El Dany MG, DJ Honda",
+      "cover": {
+        "error": null,
+        "message_id": 699,
+        "sent_at": "2026-12-11T01:24:44.019391+00:00",
+        "started_at": "2026-12-11T01:24:42.026027+00:00",
+        "status": "sent"
+      },
+      "created_at": "2026-12-11T01:24:41.264322+00:00",
+      "preview": {
+        "error": null,
+        "message_id": 700,
+        "sent_at": "2026-12-11T01:24:46.704224+00:00",
+        "started_at": "2026-12-11T01:24:44.021558+00:00",
+        "status": "sent"
+      },
+      "song_data": {
+        "_deezer_album_id": "1161142041",
+        "_deezer_album_key": "102097852:1161142041",
+        "_deezer_album_track_ids": [
+          "deezer:4454124631",
+          "deezer:4454124641"
+        ],
+        "album_browse_id": null,
+        "anio": "2026",
+        "artista_monitorizado": "Bebeshito",
+        "artistas": "Bebeshito, El Dany MG, DJ Honda",
+        "boton_texto": "▶️ Escuchar en YouTube Music",
+        "boton_url": "https://music.youtube.com/watch?v=Cq6uRF0HC1A",
+        "deezer_url": "https://www.deezer.com/track/4454124631",
+        "fecha_lanzamiento_deezer": "2026-12-04",
+        "fuente": "deezer",
+        "id": "deezer:4454124631",
+        "nombre_publicacion": "El Comboy EP 1",
+        "portada_url": "https://cdn-images.dzcdn.net/images/cover/4c0a7d38670f83f0e98aaef853b7d841/1000x1000-000000-80-0-0.jpg",
+        "puntuacion_ytmusic": 0.85,
+        "resolucion_ytmusic": "coincidencia",
+        "tipo": "EP",
+        "titulo": "Rico Y Suave (Prod. by Dj Honda)",
+        "titulo_lanzamiento": "El Comboy EP 1",
+        "video_id": "deezer4454124631",
+        "video_id_ytmusic": "Cq6uRF0HC1A",
+        "youtube_url": "https://music.youtube.com/watch?v=Cq6uRF0HC1A"
+      },
+      "song_id": "deezer:4454124631",
+      "title": "Rico Y Suave (Prod. by Dj Honda)",
+      "updated_at": "2026-12-11T01:24:46.704232+00:00",
+      "video_id": "deezer4454124631"
+    },
+    "k:charly & johayron, roberto ferrante, elena burke|cuba (prod. by roberto ferrante)": {
+      "artists": "Charly & Johayron, Roberto Ferrante, Elena Burke",
+      "cover": {
+        "error": null,
+        "message_id": 701,
+        "sent_at": "2026-12-11T01:24:50.860648+00:00",
+        "started_at": "2026-12-11T01:24:49.346532+00:00",
+        "status": "sent"
+      },
+      "created_at": "2026-12-11T01:24:48.706663+00:00",
+      "preview": {
+        "error": null,
+        "message_id": 702,
+        "sent_at": "2026-12-11T01:24:52.895987+00:00",
+        "started_at": "2026-12-11T01:24:50.862361+00:00",
+        "status": "sent"
+      },
+      "song_data": {
+        "_deezer_album_id": "991015631",
+        "_deezer_album_key": "151878182:991015631",
+        "_deezer_album_track_ids": [
+          "deezer:4044098371",
+          "deezer:4044098381",
+          "deezer:4044098391",
+          "deezer:4044098401",
+          "deezer:4044098411",
+          "deezer:4044098421",
+          "deezer:4044098431",
+          "deezer:4044098441"
+        ],
+        "album_browse_id": null,
+        "anio": "2026",
+        "artista_monitorizado": "Charly & Johayron",
+        "artistas": "Charly & Johayron, Roberto Ferrante, Elena Burke",
+        "boton_texto": "▶️ Escuchar en Deezer",
+        "boton_url": "https://www.deezer.com/track/4044098371",
+        "deezer_url": "https://www.deezer.com/track/4044098371",
+        "fecha_lanzamiento_deezer": "2026-05-29",
+        "fuente": "deezer",
+        "id": "deezer:4044098371",
+        "nombre_publicacion": "Todos Los Días Son Iguales",
+        "portada_url": "https://cdn-images.dzcdn.net/images/cover/75e735f52906572e95c0089c469f80ec/1000x1000-000000-80-0-0.jpg",
+        "resolucion_ytmusic": "sin_coincidencia",
+        "tipo": "Album",
+        "titulo": "Cuba (Prod. by Roberto Ferrante)",
+        "titulo_lanzamiento": "Todos Los Días Son Iguales",
+        "video_id": "deezer4044098371",
+        "youtube_url": null
+      },
+      "song_id": "deezer:4044098371",
+      "title": "Cuba (Prod. by Roberto Ferrante)",
+      "updated_at": "2026-12-11T01:24:52.895996+00:00",
+      "video_id": "deezer4044098371"
+    },
     "k:wampi, alain perez|alocate": {
       "artists": "Wampi, Alain Pérez",
       "cover": {
@@ -190,6 +294,65 @@
       "updated_at": "2026-11-06T05:04:34.372416+00:00",
       "video_id": "Bsgfq8WfXMQ"
     },
+    "k:wampi|desigual": {
+      "artists": "Wampi",
+      "cover": {
+        "error": null,
+        "message_id": 703,
+        "sent_at": "2026-12-11T01:24:57.191729+00:00",
+        "started_at": "2026-12-11T01:24:55.659430+00:00",
+        "status": "sent"
+      },
+      "created_at": "2026-12-11T01:24:54.898731+00:00",
+      "preview": {
+        "error": null,
+        "message_id": 704,
+        "sent_at": "2026-12-11T01:24:59.313317+00:00",
+        "started_at": "2026-12-11T01:24:57.193575+00:00",
+        "status": "sent"
+      },
+      "song_data": {
+        "_deezer_album_id": "1129139191",
+        "_deezer_album_key": "53583382:1129139191",
+        "_deezer_album_track_ids": [
+          "deezer:4367641191",
+          "deezer:4367641201",
+          "deezer:4367641211",
+          "deezer:4367641221",
+          "deezer:4367641231",
+          "deezer:4367641241",
+          "deezer:4367641251",
+          "deezer:4367641261",
+          "deezer:4367641271",
+          "deezer:4367641281",
+          "deezer:4367641291"
+        ],
+        "album_browse_id": null,
+        "anio": "2026",
+        "artista_monitorizado": "Wampi",
+        "artistas": "Wampi",
+        "boton_texto": "▶️ Escuchar en YouTube Music",
+        "boton_url": "https://music.youtube.com/watch?v=9yKA6V5fLJQ",
+        "deezer_url": "https://www.deezer.com/track/4367641211",
+        "fecha_lanzamiento_deezer": "2026-11-06",
+        "fuente": "deezer",
+        "id": "deezer:4367641211",
+        "nombre_publicacion": "Necesitas ser Feliz",
+        "portada_url": "https://cdn-images.dzcdn.net/images/cover/bc1d02fb1d0b19c6bfe24b533930a27a/1000x1000-000000-80-0-0.jpg",
+        "puntuacion_ytmusic": 0.85,
+        "resolucion_ytmusic": "coincidencia",
+        "tipo": "Album",
+        "titulo": "DESIGUAL",
+        "titulo_lanzamiento": "Necesitas ser Feliz",
+        "video_id": "deezer4367641211",
+        "video_id_ytmusic": "9yKA6V5fLJQ",
+        "youtube_url": "https://music.youtube.com/watch?v=9yKA6V5fLJQ"
+      },
+      "song_id": "deezer:4367641211",
+      "title": "DESIGUAL",
+      "updated_at": "2026-12-11T01:24:59.313324+00:00",
+      "video_id": "deezer4367641211"
+    },
     "k:wampi|la vida es una": {
       "artists": "Wampi",
       "cover": {
@@ -343,6 +506,6 @@
       "video_id": "KulZ1zjAI9w"
     }
   },
-  "updated_at": "2026-11-06T05:04:34.372468+00:00",
+  "updated_at": "2026-12-11T01:24:59.313350+00:00",
   "version": 1
 }
