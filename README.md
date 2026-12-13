@@ -131,6 +131,16 @@ Edita `artists.py` y añade un diccionario a `ARTISTAS`:
 
 La versión 3 de `state/releases.json` conserva únicamente IDs de pistas Deezer del año vigente y una caché de IDs de álbum por perfil, para no volver a inspeccionar álbumes ya procesados. El estado de producción revisado en diciembre de 2026 conserva 592 IDs únicos de pistas Deezer para el año vigente. Los lanzamientos nuevos se incorporan al completar su publicación. Al cambiar el año UTC, el bot crea automáticamente una nueva línea base anual sin reutilizar IDs de años anteriores.
 
+## Despliegue alternativo en FPS.ms
+
+El repositorio incluye un punto de entrada independiente para ejecutar el bot
+en un contenedor Python permanente con scheduler interno de 15 minutos y estado
+SQLite. La modalidad actual de GitHub Actions permanece sin cambios.
+
+Consulta [la guía de despliegue en FPS.ms](docs/fpsms-deployment.md) antes de
+migrar. No ejecutes simultáneamente el scheduler de FPS.ms y el workflow de
+producción de GitHub Actions: ambos comparten el mismo canal de Telegram.
+
 ## Logging y alertas
 
 El nivel de logging se puede controlar mediante `LOG_LEVEL` (`DEBUG`, `INFO`, `WARNING` o `ERROR`). El valor predeterminado es `INFO`.
