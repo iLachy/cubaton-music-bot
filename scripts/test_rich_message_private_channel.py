@@ -99,8 +99,13 @@ def _format_date(value: str) -> str:
         return ""
 
 
-def build_rich_message(track: dict, audio_duration: int) -> dict:
-    """Compose Version A: editorial hierarchy, native audio and compact URL button."""
+def build_rich_message(
+    track: dict,
+    audio_duration: int,
+    button_provider: str = "deezer",
+    button_url: str | None = None,
+) -> dict:
+    """Compose Version A: editorial hierarchy, native audio and centered platform button."""
     title = str(track.get("title") or "").strip()
     artist = str((track.get("artist") or {}).get("name") or "").strip()
     album = track.get("album") or {}
@@ -118,11 +123,26 @@ def build_rich_message(track: dict, audio_duration: int) -> dict:
     if album_title:
         blocks.append({"type": "paragraph", "text": ["📀 ", {"type": "italic", "text": album_title}]})
 
-    details = [f"⏳ {audio_duration // 60}:{audio_duration % 60:02d}"]
+    duration_text = f"⏳ {audio_duration // 60}:{audio_duration % 60:02d}"
     if release_date:
-        details.append(f"📆 {release_date}")
+        details_block = {
+            "type": "table",
+            "is_compact": True,
+            "cells": [[
+                {"text": duration_text, "align": "left"},
+                {"text": f"📆 {release_date}", "align": "right"},
+            ]],
+        }
+    else:
+        details_block = {"type": "paragraph", "text": duration_text}
+    resolved_button_url = button_url or track.get("button_url") or track.get("youtube_url")
+    if not resolved_button_url:
+        if provider == "deezer":
+            resolved_button_url = f"https://www.deezer.com/track/{track_id}"
+        else:
+            raise RuntimeError("Falta la URL de YouTube Music para el botón.")
     blocks.extend([
-        {"type": "paragraph", "text": "  ·  ".join(details)},
+        details_block,
         {"type": "divider"},
         {
             "type": "audio",
@@ -136,14 +156,16 @@ def build_rich_message(track: dict, audio_duration: int) -> dict:
         },
         {
             "type": "buttons",
-            "align": "right",
+            "align": "center",
             "buttons": [{
-                "text": "Deezer ↗",
-                "url": f"https://www.deezer.com/track/{track_id}",
+                "text": button_label,
+                "style": button_style,
+                "url": resolved_button_url,
             }],
         },
         {"type": "divider"},
-        {"type": "footer", "text": [{"type": "bold", "text": "@Cubatón_Music"}]},
+        {"type": "paragraph", "text": "\u00a0"},
+        {"type": "footer", "text": [{"type": "bold", "text": "@Cubaton_Music"}]},
     ])
     return {"blocks": blocks}
 
