@@ -42,7 +42,7 @@ jobs:
           pip-audit -r requirements.txt
 
       - name: Compile bot and state module
-        run: python -m py_compile bot.py telegram_message_state.py state_store.py fpsms_app.py fpsms_scheduler.py scripts/migrate_state_to_sqlite.py scripts/backup_sqlite_state.py scripts/export_sqlite_state.py
+        run: python -m py_compile bot.py telegram_message_state.py state_store.py fpsms_app.py fpsms_scheduler.py scripts/migrate_state_to_sqlite.py scripts/backup_sqlite_state.py scripts/export_sqlite_state.py scripts/test_rich_message_private_channel.py
 
       - name: Run publication-state tests
         run: python -m unittest discover -s tests -v
