@@ -14,7 +14,6 @@ from io import BytesIO
 from urllib.parse import urlparse
 
 import requests
-from mutagen.mp3 import MP3
 
 TEST_CHAT_ID = "-1003715166953"
 PRODUCTION_CHAT = "@Cubaton_Music"
@@ -169,6 +168,8 @@ def main() -> None:
 
     cover_bytes, _ = _download_asset(cover_url, "portada")
     audio_bytes, _ = _download_asset(preview_url, "audio")
+    from mutagen.mp3 import MP3
+
     audio = MP3(BytesIO(audio_bytes))
     duration = int(round(float(audio.info.length)))
     if not 28 <= duration <= 32:
