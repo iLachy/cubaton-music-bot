@@ -74,9 +74,15 @@ y desactiva su workflow de producción únicamente al realizar el corte
 controlado a FPS.ms.
 
 El archivo SQLite es persistente dentro del contenedor, pero el plan gratuito
-no incluye backups. Descárgalo periódicamente usando el mecanismo de backup
-de SQLite o detén el proceso antes de copiarlo. No copies solo el archivo
-principal mientras SQLite esté escribiendo.
+no incluye backups. Crea una copia consistente con:
+
+```bash
+python scripts/backup_sqlite_state.py
+```
+
+El script utiliza la API de backup de SQLite y verifica la integridad de la
+copia. Descarga periódicamente el archivo generado fuera de FPS.ms. No copies
+solo el archivo principal mientras SQLite esté escribiendo.
 
 ## 6. Prueba inicial
 
