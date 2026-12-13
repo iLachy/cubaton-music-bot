@@ -112,6 +112,14 @@ def build_rich_message(
     album_title = str(album.get("title") or "").strip()
     release_date = _format_date(str(album.get("release_date") or track.get("release_date") or ""))
     track_id = str(track.get("id") or "")
+    provider = str(button_provider or "").strip().lower()
+    button_options = {
+        "deezer": ("Deezer", "primary"),
+        "youtube_music": ("YouTube Music", "danger"),
+    }
+    if provider not in button_options:
+        raise RuntimeError("La plataforma del botón debe ser Deezer o YouTube Music.")
+    button_label, button_style = button_options[provider]
     if not title or not artist or not re.fullmatch(r"\d+", track_id):
         raise RuntimeError("Deezer no devolvió título, artista e ID válidos.")
 
