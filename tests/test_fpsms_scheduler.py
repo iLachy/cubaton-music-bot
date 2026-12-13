@@ -1,6 +1,6 @@
 import unittest
 
-from fpsms_scheduler import next_interval_timestamp
+from fpsms_scheduler import next_interval_timestamp, publication_enabled
 
 
 class FpsmsSchedulerTests(unittest.TestCase):
@@ -18,6 +18,14 @@ class FpsmsSchedulerTests(unittest.TestCase):
     def test_invalid_interval(self):
         with self.assertRaises(ValueError):
             next_interval_timestamp(100, 0)
+
+    def test_publication_is_disabled_unless_explicitly_enabled(self):
+        for value in (None, "", "false", "0", "no", "off"):
+            self.assertFalse(publication_enabled(value))
+
+    def test_publication_accepts_explicit_true_values(self):
+        for value in ("true", "TRUE", "1", "yes", "on"):
+            self.assertTrue(publication_enabled(value))
 
 
 if __name__ == "__main__":
