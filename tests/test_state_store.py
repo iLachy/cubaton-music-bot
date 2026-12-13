@@ -43,7 +43,7 @@ class SQLiteStateStoreTests(unittest.TestCase):
         self.assertIsNone(self.store.load_document("missing"))
 
     def test_corrupt_sqlite_json_fails_closed(self):
-        with self.store._connect() as connection:
+        with self.store._connection() as connection:
             connection.execute(
                 "INSERT INTO state_documents(document_key, payload) VALUES (?, ?)",
                 ("broken", "{"),
