@@ -101,6 +101,7 @@ def _format_date(value: str) -> str:
 
 
 def build_rich_message(track: dict, audio_duration: int) -> dict:
+    """Compose Version A: editorial hierarchy, native audio and compact URL button."""
     title = str(track.get("title") or "").strip()
     artist = str((track.get("artist") or {}).get("name") or "").strip()
     album = track.get("album") or {}
@@ -117,11 +118,13 @@ def build_rich_message(track: dict, audio_duration: int) -> dict:
     ]
     if album_title:
         blocks.append({"type": "paragraph", "text": ["📀 ", {"type": "italic", "text": album_title}]})
+
     details = [f"⏳ {audio_duration // 60}:{audio_duration % 60:02d}"]
     if release_date:
         details.append(f"📆 {release_date}")
-    blocks.append({"type": "paragraph", "text": "  ·  ".join(details)})
     blocks.extend([
+        {"type": "paragraph", "text": "  ·  ".join(details)},
+        {"type": "divider"},
         {
             "type": "audio",
             "audio": {
@@ -134,13 +137,14 @@ def build_rich_message(track: dict, audio_duration: int) -> dict:
         },
         {
             "type": "buttons",
-            "align": "center",
+            "align": "right",
             "buttons": [{
-                "text": "▶️ Escuchar en Deezer",
+                "text": "Deezer ↗",
                 "url": f"https://www.deezer.com/track/{track_id}",
-                "style": "primary",
             }],
         },
+        {"type": "divider"},
+        {"type": "footer", "text": [{"type": "bold", "text": "@Cubatón_Music"}]},
     ])
     return {"blocks": blocks}
 
