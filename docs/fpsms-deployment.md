@@ -1,0 +1,86 @@
+# Despliegue de Cubatón en FPS.ms
+
+Esta modalidad ejecuta el bot en un contenedor Python permanente. El scheduler
+vive dentro del proceso y dispara un ciclo en los límites de 15 minutos UTC.
+No se usa la pestaña Schedules de FPS.ms ni GitHub Actions para programar ciclos.
+
+## 1. Preparar la base SQLite
+
+Desde la raíz del repositorio, con los dos estados JSON actuales:
+
+```bash
+python scripts/migrate_state_to_sqlite.py
+```
+
+El script crea `state/cubaton.sqlite3`, importa los documentos `releases` y
+`telegram_messages` en una sola transacción y verifica que ambos se puedan leer
+sin cambios. No modifica ni elimina los JSON originales. Se detiene si detecta
+envíos de Telegram en estado `sending` o `unknown`, o si el archivo SQLite ya
+contiene datos.
+
+Copia el archivo SQLite resultante a la misma ruta del contenedor FPS.ms.
+Mantén también una copia de seguridad descargada fuera de FPS.ms.
+
+## 2. Crear el contenedor
+
+En FPS.ms:
+
+1. Deploy → Containers → Python.
+2. Selecciona Python 3.11.
+3. Sube el proyecto mediante el gestor de archivos o SFTP.
+4. Instala las dependencias de `requirements.txt`.
+5. En Startup, establece `fpsms_app.py` como archivo de inicio.
+
+El plan gratuito no incluye despliegue automático desde GitHub; esta guía usa
+subida manual de archivos.
+
+## 3. Variables de entorno
+
+Configura estas variables en Environment:
+
+| Variable | Valor |
+|---|---|
+| `STATE_BACKEND` | `sqlite` |
+| `SQLITE_STATE_PATH` | `state/cubaton.sqlite3` |
+| `TELEGRAM_BOT_TOKEN` | Token privado de BotFather |
+| `TELEGRAM_ALERT_CHAT_ID` | Opcional: chat privado para alertas |
+| `LOG_LEVEL` | `INFO` |
+
+No guardes el token en archivos del repositorio ni lo compartas en capturas.
+
+## 4. Cómo funciona el scheduler
+
+- El proceso espera al siguiente límite de 15 minutos UTC (minutos 00, 15, 30 y 45).
+- No ejecuta una publicación inmediata al arrancar.
+- Cada ciclo llama al flujo de producción existente de `bot.py`.
+- Como el ciclo es síncrono, nunca se solapan dos ejecuciones.
+- Si un ciclo dura más de 15 minutos, se omite el intervalo perdido y se espera
+  al siguiente límite futuro; no se acumulan ejecuciones atrasadas.
+- Si FPS.ms reinicia el contenedor, el scheduler vuelve a iniciarse y espera
+  al siguiente límite de cuarto de hora.
+- Si SQLite falta, está corrupta, tiene un año incorrecto o contiene un envío
+  ambiguo, el proceso se detiene antes de iniciar el ciclo de producción.
+
+## 5. Migración y vuelta atrás
+
+La primera versión conserva el esquema completo de los JSON actuales dentro
+de dos documentos SQLite. Así no se reescriben las reglas de detección ni el
+seguimiento granular de portada y preview.
+
+Los JSON originales se conservan como respaldo. No ejecutes a la vez el bot
+productivo de GitHub Actions y el contenedor FPS.ms: ambos podrían publicar
+el mismo lanzamiento. Mantén GitHub Actions sin cambios durante la prueba
+y desactiva su workflow de producción únicamente al realizar el corte
+controlado a FPS.ms.
+
+El archivo SQLite es persistente dentro del contenedor, pero el plan gratuito
+no incluye backups. Descárgalo periódicamente usando el mecanismo de backup
+de SQLite o detén el proceso antes de copiarlo. No copies solo el archivo
+principal mientras SQLite esté escribiendo.
+
+## 6. Prueba inicial
+
+Primero sube el proyecto y comprueba los logs de arranque. El scheduler debe
+indicar el próximo ciclo UTC y no debe ejecutar un ciclo inmediato. Para la
+primera prueba de publicación, realiza el corte de producción de forma
+coordinada: solo un entorno puede tener permiso para publicar en Telegram.
