@@ -1,16 +1,16 @@
 """Almacenamiento SQLite de los documentos de estado de Cubatón.
 
 Conserva las estructuras JSON actuales dentro de SQLite para que la migración
-no cambie las reglas de detección ni la lógica de publicación. Cada documento
-se escribe mediante una transacción SQLite completa.
+no cambie las reglas de detección ni la lógica de publicación.
 """
 from __future__ import annotations
 
 import json
 import os
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 
 DEFAULT_DATABASE_PATH = Path("state/cubaton.sqlite3")
@@ -35,7 +35,7 @@ class SQLiteStateStore:
         self.path = Path(path) if path is not None else database_path()
         self.path.parent.mkdir(parents=True, exist_ok=True)
         try:
-            with self._connect() as connection:
+            with self._connection() as connection:
                 connection.execute(
                     """
                     CREATE TABLE IF NOT EXISTS state_documents (
@@ -46,13 +46,23 @@ class SQLiteStateStore:
                     """
                 )
         except sqlite3.Error as error:
-            raise StateStoreError(f"No se pudo inicializar SQLite ({self.path}): {error}") from error
+            raise StateStoreError(
+                f"No se pudo inicializar SQLite ({self.path}): {error}"
+            ) from error
 
-    def _connect(self) -> sqlite3.Connection:
+    @contextmanager
+    def _connection(self) -> Iterator[sqlite3.Connection]:
         connection = sqlite3.connect(self.path, timeout=15)
-        connection.execute("PRAGMA busy_timeout = 15000")
-        connection.execute("PRAGMA synchronous = FULL")
-        return connection
+        try:
+            connection.execute("PRAGMA busy_timeout = 15000")
+            connection.execute("PRAGMA synchronous = FULL")
+            yield connection
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
 
     @staticmethod
     def _encode(document_key: str, payload: dict[str, Any]) -> str:
@@ -68,7 +78,9 @@ class SQLiteStateStore:
                 allow_nan=False,
             )
         except (TypeError, ValueError) as error:
-            raise StateStoreError(f"El documento {document_key} no es serializable: {error}") from error
+            raise StateStoreError(
+                f"El documento {document_key} no es serializable: {error}"
+            ) from error
 
     def load_document(
         self,
@@ -77,7 +89,7 @@ class SQLiteStateStore:
         legacy_path: str | Path | None = None,
     ) -> dict[str, Any] | None:
         try:
-            with self._connect() as connection:
+            with self._connection() as connection:
                 row = connection.execute(
                     "SELECT payload FROM state_documents WHERE document_key = ?",
                     (document_key,),
@@ -90,8 +102,7 @@ class SQLiteStateStore:
                     )
                 return loaded
 
-            # Migración de compatibilidad: solo importa el JSON si SQLite aún
-            # no contiene ese documento. Nunca reemplaza datos ya migrados.
+            # Solo importa el JSON si SQLite todavía no contiene ese documento.
             if legacy_path is not None:
                 legacy = Path(legacy_path)
                 if legacy.is_file():
@@ -125,7 +136,7 @@ class SQLiteStateStore:
             for key, payload in documents.items()
         ]
         try:
-            with self._connect() as connection:
+            with self._connection() as connection:
                 connection.execute("BEGIN IMMEDIATE")
                 connection.executemany(
                     """
@@ -137,16 +148,21 @@ class SQLiteStateStore:
                     """,
                     encoded,
                 )
-                connection.commit()
         except sqlite3.Error as error:
-            raise StateStoreError(f"No se pudo guardar el estado SQLite: {error}") from error
+            raise StateStoreError(
+                f"No se pudo guardar el estado SQLite: {error}"
+            ) from error
 
     def document_keys(self) -> set[str]:
         try:
-            with self._connect() as connection:
+            with self._connection() as connection:
                 rows = connection.execute(
                     "SELECT document_key FROM state_documents"
                 ).fetchall()
             return {row[0] for row in rows}
         except sqlite3.Error as error:
             raise StateStoreError(f"No se pudo consultar SQLite: {error}") from error
+
+
+def get_state_store() -> SQLiteStateStore:
+    return SQLiteStateStore()
