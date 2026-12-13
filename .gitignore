@@ -37,3 +37,8 @@ Thumbs.db
 dist/
 build/
 *.egg-info/
+
+# Estado SQLite local del despliegue FPS.ms (no subir datos de producción)
+state/*.sqlite3
+state/*.sqlite3-*
+state/backups/
