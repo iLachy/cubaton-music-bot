@@ -10,7 +10,7 @@ import os
 import re
 import time
 from datetime import datetime, timezone
-from fpsms_scheduler import next_interval_timestamp
+from fpsms_scheduler import next_interval_timestamp, publication_enabled
 from state_store import (
     SQLiteStateStore,
     database_path,
@@ -125,8 +125,13 @@ def run_forever() -> None:
             "Migra los estados antes de iniciar el contenedor."
         )
     _store = SQLiteStateStore()
-    if not os.environ.get("TELEGRAM_BOT_TOKEN"):
-        raise RuntimeError("Falta la variable de entorno TELEGRAM_BOT_TOKEN.")
+    if (
+        publication_enabled(os.environ.get("FPSMS_ENABLE_PUBLICATION"))
+        and not os.environ.get("TELEGRAM_BOT_TOKEN")
+    ):
+        raise RuntimeError(
+            "FPSMS_ENABLE_PUBLICATION está activo, pero falta TELEGRAM_BOT_TOKEN."
+        )
 
     bot.cargar_estado = _cargar_estado_sqlite
     bot.guardar_estado = _guardar_estado_sqlite
@@ -140,6 +145,13 @@ def run_forever() -> None:
         next_label = datetime.fromtimestamp(next_run, timezone.utc).isoformat()
         log.info("Próximo ciclo: %s (UTC); espera %.1f segundos.", next_label, delay)
         time.sleep(delay)
+        if not publication_enabled(os.environ.get("FPSMS_ENABLE_PUBLICATION")):
+            log.info(
+                "Ciclo omitido: FPSMS_ENABLE_PUBLICATION no está habilitado. "
+                "El scheduler sigue activo en modo seguro."
+            )
+            continue
+
         started = time.monotonic()
         log.info("Iniciando ciclo programado.")
         try:

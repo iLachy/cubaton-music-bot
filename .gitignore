@@ -42,3 +42,5 @@ build/
 state/*.sqlite3
 state/*.sqlite3-*
 state/backups/
+
+state/rollback-export*/

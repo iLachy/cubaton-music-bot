@@ -42,7 +42,8 @@ Configura estas variables en Environment:
 |---|---|
 | `STATE_BACKEND` | `sqlite` |
 | `SQLITE_STATE_PATH` | `state/cubaton.sqlite3` |
-| `TELEGRAM_BOT_TOKEN` | Token privado de BotFather |
+| `FPSMS_ENABLE_PUBLICATION` | `false` inicialmente |
+| `TELEGRAM_BOT_TOKEN` | Token privado de BotFather; obligatorio solo al activar publicaciones |
 | `TELEGRAM_ALERT_CHAT_ID` | Opcional: chat privado para alertas |
 | `LOG_LEVEL` | `INFO` |
 
@@ -84,9 +85,34 @@ El script utiliza la API de backup de SQLite y verifica la integridad de la
 copia. Descarga periódicamente el archivo generado fuera de FPS.ms. No copies
 solo el archivo principal mientras SQLite esté escribiendo.
 
-## 6. Prueba inicial
+## 6. Prueba segura y activación
 
-Primero sube el proyecto y comprueba los logs de arranque. El scheduler debe
-indicar el próximo ciclo UTC y no debe ejecutar un ciclo inmediato. Para la
-primera prueba de publicación, realiza el corte de producción de forma
-coordinada: solo un entorno puede tener permiso para publicar en Telegram.
+1. Sube el proyecto y la base SQLite.
+2. Configura `FPSMS_ENABLE_PUBLICATION=false`. No hace falta introducir aún
+   el token de Telegram.
+3. Inicia el contenedor y comprueba que registra el siguiente límite UTC y,
+   cada 15 minutos, indica que omitió el ciclo por estar en modo seguro. En
+   este modo no llama a `bot.main()` ni publica en Telegram.
+4. Para el corte definitivo, espera a que no haya ninguna ejecución productiva
+   de GitHub Actions en curso y deshabilita el workflow **Cubaton Music Bot**.
+5. Añade `TELEGRAM_BOT_TOKEN` y cambia `FPSMS_ENABLE_PUBLICATION=true`.
+   Reinicia el contenedor. No publica al arrancar: espera al siguiente límite
+   de 15 minutos UTC.
+6. Comprueba el primer ciclo y el estado persistido antes de considerar
+   completada la migración.
+
+Nunca mantengas habilitados simultáneamente el workflow de producción de
+GitHub Actions y `FPSMS_ENABLE_PUBLICATION=true` en FPS.ms. Si necesitas
+volver a GitHub Actions:
+
+1. Cambia `FPSMS_ENABLE_PUBLICATION=false` y comprueba en los logs que el
+   contenedor dejó de publicar.
+2. Ejecuta `python scripts/export_sqlite_state.py` y descarga los dos JSON
+   generados.
+3. Sustituye los archivos `state/releases.json` y
+   `state/telegram_messages.json` del repositorio por esos estados exportados.
+4. Confirma los cambios en `main` y verifica que el preflight de GitHub Actions
+   los acepta antes de reactivar el workflow.
+
+No reactives GitHub Actions usando los JSON antiguos: perderías la deduplicación
+de los lanzamientos publicados mientras Cubatón estuvo en FPS.ms.
