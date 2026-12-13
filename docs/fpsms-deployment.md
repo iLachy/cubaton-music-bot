@@ -103,6 +103,16 @@ solo el archivo principal mientras SQLite esté escribiendo.
 
 Nunca mantengas habilitados simultáneamente el workflow de producción de
 GitHub Actions y `FPSMS_ENABLE_PUBLICATION=true` en FPS.ms. Si necesitas
-volver a GitHub Actions, deshabilita primero las publicaciones en FPS.ms y
-sincroniza el estado SQLite con los JSON de producción antes de reactivar
-el workflow, para no perder deduplicación.
+volver a GitHub Actions:
+
+1. Cambia `FPSMS_ENABLE_PUBLICATION=false` y comprueba en los logs que el
+   contenedor dejó de publicar.
+2. Ejecuta `python scripts/export_sqlite_state.py` y descarga los dos JSON
+   generados.
+3. Sustituye los archivos `state/releases.json` y
+   `state/telegram_messages.json` del repositorio por esos estados exportados.
+4. Confirma los cambios en `main` y verifica que el preflight de GitHub Actions
+   los acepta antes de reactivar el workflow.
+
+No reactives GitHub Actions usando los JSON antiguos: perderías la deduplicación
+de los lanzamientos publicados mientras Cubatón estuvo en FPS.ms.
