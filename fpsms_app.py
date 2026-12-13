@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -41,13 +42,13 @@ def _cargar_estado_sqlite():
         raise RuntimeError("El año del estado SQLite no es válido.")
     tracks = raw.get("tracks")
     if not isinstance(tracks, list) or any(
-        not isinstance(item, str) or not __import__("re").fullmatch(r"deezer:\d+", item)
+        not isinstance(item, str) or not re.fullmatch(r"deezer:\d+", item)
         for item in tracks
     ):
         raise RuntimeError("La lista de IDs Deezer de SQLite no es válida.")
     albums = raw.get("albums")
     if not isinstance(albums, list) or any(
-        not isinstance(item, str) or not __import__("re").fullmatch(r"\d+:\d+", item)
+        not isinstance(item, str) or not re.fullmatch(r"\d+:\d+", item)
         for item in albums
     ):
         raise RuntimeError("La caché de álbumes Deezer de SQLite no es válida.")
@@ -114,6 +115,16 @@ def _validate_startup() -> None:
 
 def run_forever() -> None:
     """Espera al próximo cuarto de hora UTC y ejecuta ciclos sin solaparlos."""
+    global _store
+    if not database_path().is_file():
+        raise RuntimeError(
+            f"No existe la base SQLite {database_path()}. "
+            "Migra los estados antes de iniciar el contenedor."
+        )
+    _store = SQLiteStateStore()
+    if not os.environ.get("TELEGRAM_BOT_TOKEN"):
+        raise RuntimeError("Falta la variable de entorno TELEGRAM_BOT_TOKEN.")
+
     bot.cargar_estado = _cargar_estado_sqlite
     bot.guardar_estado = _guardar_estado_sqlite
 
@@ -147,7 +158,6 @@ if __name__ == "__main__":
         level=os.environ.get("LOG_LEVEL", "INFO").upper(),
         format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
     )
-    _store = SQLiteStateStore()
     try:
         run_forever()
     except KeyboardInterrupt:
