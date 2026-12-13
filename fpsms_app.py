@@ -10,12 +10,9 @@ import os
 import re
 import time
 from datetime import datetime, timezone
-from pathlib import Path
-
 from fpsms_scheduler import next_interval_timestamp
 from state_store import (
     SQLiteStateStore,
-    StateStoreError,
     database_path,
     sqlite_enabled,
 )
