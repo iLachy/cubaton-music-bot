@@ -41,13 +41,13 @@ def _cargar_estado_sqlite():
         raise RuntimeError("El año del estado SQLite no es válido.")
     tracks = raw.get("tracks")
     if not isinstance(tracks, list) or any(
-        not isinstance(item, str) or not __import__("re").fullmatch(r"deezer:\\d+", item)
+        not isinstance(item, str) or not __import__("re").fullmatch(r"deezer:\d+", item)
         for item in tracks
     ):
         raise RuntimeError("La lista de IDs Deezer de SQLite no es válida.")
     albums = raw.get("albums")
     if not isinstance(albums, list) or any(
-        not isinstance(item, str) or not __import__("re").fullmatch(r"\\d+:\\d+", item)
+        not isinstance(item, str) or not __import__("re").fullmatch(r"\d+:\d+", item)
         for item in albums
     ):
         raise RuntimeError("La caché de álbumes Deezer de SQLite no es válida.")
