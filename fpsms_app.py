@@ -90,10 +90,16 @@ def _validate_startup() -> None:
     if releases is None:
         raise RuntimeError("No existe el estado anual de lanzamientos en SQLite.")
     current_year = datetime.now(timezone.utc).year
-    if releases["year"] != current_year:
+    if releases["year"] > current_year:
         raise RuntimeError(
-            f"El estado SQLite es del año {releases['year']}; "
-            f"el año UTC actual es {current_year}. Revisa la migración antes de arrancar."
+            f"El estado SQLite corresponde al futuro ({releases['year']}); "
+            f"el año UTC actual es {current_year}. Revisa la migración."
+        )
+    if releases["year"] < current_year:
+        log.info(
+            "El estado SQLite es del año %s; bot.py creará la nueva línea base anual "
+            "en el primer ciclo sin reutilizar los IDs del año anterior.",
+            releases["year"],
         )
 
     publication_state = TelegramMessageState()
