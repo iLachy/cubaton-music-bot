@@ -14,7 +14,6 @@ from io import BytesIO
 from urllib.parse import urlparse
 
 import requests
-from mutagen.mp3 import MP3
 
 TEST_CHAT_ID = "-1003715166953"
 PRODUCTION_CHAT = "@Cubaton_Music"
@@ -101,6 +100,7 @@ def _format_date(value: str) -> str:
 
 
 def build_rich_message(track: dict, audio_duration: int) -> dict:
+    """Compose Version A: editorial hierarchy, native audio and compact URL button."""
     title = str(track.get("title") or "").strip()
     artist = str((track.get("artist") or {}).get("name") or "").strip()
     album = track.get("album") or {}
@@ -117,11 +117,13 @@ def build_rich_message(track: dict, audio_duration: int) -> dict:
     ]
     if album_title:
         blocks.append({"type": "paragraph", "text": ["📀 ", {"type": "italic", "text": album_title}]})
+
     details = [f"⏳ {audio_duration // 60}:{audio_duration % 60:02d}"]
     if release_date:
         details.append(f"📆 {release_date}")
-    blocks.append({"type": "paragraph", "text": "  ·  ".join(details)})
     blocks.extend([
+        {"type": "paragraph", "text": "  ·  ".join(details)},
+        {"type": "divider"},
         {
             "type": "audio",
             "audio": {
@@ -134,13 +136,14 @@ def build_rich_message(track: dict, audio_duration: int) -> dict:
         },
         {
             "type": "buttons",
-            "align": "center",
+            "align": "right",
             "buttons": [{
-                "text": "▶️ Escuchar en Deezer",
+                "text": "Deezer ↗",
                 "url": f"https://www.deezer.com/track/{track_id}",
-                "style": "primary",
             }],
         },
+        {"type": "divider"},
+        {"type": "footer", "text": [{"type": "bold", "text": "@Cubatón_Music"}]},
     ])
     return {"blocks": blocks}
 
@@ -165,6 +168,8 @@ def main() -> None:
 
     cover_bytes, _ = _download_asset(cover_url, "portada")
     audio_bytes, _ = _download_asset(preview_url, "audio")
+    from mutagen.mp3 import MP3
+
     audio = MP3(BytesIO(audio_bytes))
     duration = int(round(float(audio.info.length)))
     if not 28 <= duration <= 32:
