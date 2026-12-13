@@ -12,7 +12,7 @@ import os
 import tempfile
 from datetime import datetime, timezone
 
-from state_store import get_state_store, sqlite_enabled
+from state_store import StateStoreError, get_state_store, sqlite_enabled
 from pathlib import Path
 from typing import Any
 
@@ -56,10 +56,15 @@ class TelegramMessageState:
 
     def _load(self) -> None:
         if self.store is not None:
-            loaded = self.store.load_document(
-                "telegram_messages",
-                legacy_path=self.path,
-            )
+            try:
+                loaded = self.store.load_document(
+                    "telegram_messages",
+                    legacy_path=self.path,
+                )
+            except StateStoreError as error:
+                raise PublicationStateError(
+                    f"No se pudo cargar el estado SQLite: {error}"
+                ) from error
             if loaded is None:
                 return
         else:
@@ -97,7 +102,6 @@ class TelegramMessageState:
             return
 
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.data["updated_at"] = _now()
         fd, temp_name = tempfile.mkstemp(
             prefix=f".{self.path.name}.", suffix=".tmp", dir=str(self.path.parent)
         )
