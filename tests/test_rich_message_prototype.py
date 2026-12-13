@@ -24,12 +24,12 @@ class RichMessagePrototypeTests(unittest.TestCase):
         blocks = rich["blocks"]
         types = [block["type"] for block in blocks]
 
-        self.assertEqual(types, ["photo", "paragraph", "paragraph", "paragraph", "audio", "buttons"])
+        self.assertEqual(types, ["photo", "paragraph", "paragraph", "paragraph", "paragraph", "audio", "buttons"])
         self.assertEqual(blocks[0]["photo"]["media"], "attach://cover")
-        self.assertEqual(blocks[4]["audio"]["media"], "attach://audio")
-        self.assertEqual(blocks[4]["audio"]["duration"], 30)
+        self.assertEqual(blocks[5]["audio"]["media"], "attach://audio")
+        self.assertEqual(blocks[5]["audio"]["duration"], 30)
         self.assertEqual(
-            blocks[5]["buttons"][0]["url"],
+            blocks[6]["buttons"][0]["url"],
             SONG["youtube_url"],
         )
 
