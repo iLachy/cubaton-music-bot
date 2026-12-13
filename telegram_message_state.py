@@ -11,6 +11,8 @@ import json
 import os
 import tempfile
 from datetime import datetime, timezone
+
+from state_store import get_state_store, sqlite_enabled
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +45,7 @@ class TelegramMessageState:
 
     def __init__(self, path: str | Path = DEFAULT_STATE_FILE):
         self.path = Path(path)
+        self.store = get_state_store() if sqlite_enabled() else None
         self.data: dict[str, Any] = {
             "version": STATE_VERSION,
             "songs": {},
@@ -52,16 +55,25 @@ class TelegramMessageState:
         self._recover_interrupted_sends()
 
     def _load(self) -> None:
-        if not self.path.exists():
-            return
-        try:
-            with self.path.open("r", encoding="utf-8") as handle:
-                loaded = json.load(handle)
-        except Exception as error:
-            raise PublicationStateError(
-                f"No se pudo leer {self.path}: {error}. "
-                "Se detiene el bot para evitar publicaciones duplicadas."
-            ) from error
+        if self.store is not None:
+            loaded = self.store.load_document(
+                "telegram_messages",
+                legacy_path=self.path,
+            )
+            if loaded is None:
+                return
+        else:
+            if not self.path.exists():
+                return
+            try:
+                with self.path.open("r", encoding="utf-8") as handle:
+                    loaded = json.load(handle)
+            except Exception as error:
+                raise PublicationStateError(
+                    f"No se pudo leer {self.path}: {error}. "
+                    "Se detiene el bot para evitar publicaciones duplicadas."
+                ) from error
+
         if not isinstance(loaded, dict):
             raise PublicationStateError("El estado de Telegram no es un objeto JSON.")
         if loaded.get("version") != STATE_VERSION:
@@ -74,6 +86,15 @@ class TelegramMessageState:
         self.data = loaded
 
     def _save(self) -> None:
+        if self.store is not None:
+            try:
+                self.store.save_document("telegram_messages", self.data)
+            except Exception as error:
+                raise PublicationStateError(
+                    f"No se pudo guardar el estado SQLite: {error}"
+                ) from error
+            return
+
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.data["updated_at"] = _now()
         fd, temp_name = tempfile.mkstemp(
