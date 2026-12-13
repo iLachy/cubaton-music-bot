@@ -34,14 +34,14 @@ def _validate_releases(value: dict) -> None:
     tracks = value.get("tracks")
     albums = value.get("albums")
     if not isinstance(tracks, list) or any(
-        not isinstance(item, str) or not re.fullmatch(r"deezer:\\d+", item)
+        not isinstance(item, str) or not re.fullmatch(r"deezer:\d+", item)
         for item in tracks
     ):
         raise SystemExit("La lista tracks contiene IDs Deezer inválidos.")
     if len(tracks) != len(set(tracks)):
         raise SystemExit("La lista tracks contiene IDs duplicados.")
     if not isinstance(albums, list) or any(
-        not isinstance(item, str) or not re.fullmatch(r"\\d+:\\d+", item)
+        not isinstance(item, str) or not re.fullmatch(r"\d+:\d+", item)
         for item in albums
     ):
         raise SystemExit("La lista albums contiene claves inválidas.")
