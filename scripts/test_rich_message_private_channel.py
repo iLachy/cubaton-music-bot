@@ -6,6 +6,7 @@ fijado en código. Solo envía después de validar el canal, permisos y recursos
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 from datetime import datetime
@@ -81,7 +82,7 @@ def _download_asset(url: str, kind: str) -> tuple[bytes, str]:
     if len(content) < 1024:
         raise RuntimeError(f"El recurso de {kind} está vacío o es demasiado pequeño.")
     if kind == "portada":
-        valid = content.startswith(b"\\xff\\xd8\\xff") or content.startswith(b"\\x89PNG\\r\\n\\x1a\\n")
+        valid = content.startswith(b"\xff\xd8\xff") or content.startswith(b"\x89PNG\r\n\x1a\n")
         if not valid or not mime.startswith("image/"):
             raise RuntimeError("La portada descargada no es una imagen válida.")
     else:
@@ -106,7 +107,7 @@ def build_rich_message(track: dict, audio_duration: int) -> dict:
     album_title = str(album.get("title") or "").strip()
     release_date = _format_date(str(album.get("release_date") or track.get("release_date") or ""))
     track_id = str(track.get("id") or "")
-    if not title or not artist or not re.fullmatch(r"\\d+", track_id):
+    if not title or not artist or not re.fullmatch(r"\d+", track_id):
         raise RuntimeError("Deezer no devolvió título, artista e ID válidos.")
 
     blocks = [
@@ -149,7 +150,7 @@ def main() -> None:
     track_id = os.environ.get("DEEZER_TRACK_ID", "3135556").strip()
     if not token:
         raise RuntimeError("Falta el secreto TELEGRAM_BOT_TOKEN.")
-    if not re.fullmatch(r"\\d{1,12}", track_id):
+    if not re.fullmatch(r"\d{1,12}", track_id):
         raise RuntimeError("El ID Deezer debe ser numérico.")
 
     destination = _validate_private_destination(token)
@@ -175,7 +176,7 @@ def main() -> None:
         "sendRichMessage",
         data={
             "chat_id": TEST_CHAT_ID,
-            "rich_message": __import__("json").dumps(rich_message, ensure_ascii=False),
+            "rich_message": json.dumps(rich_message, ensure_ascii=False),
         },
         files={
             "cover": ("cover.jpg", BytesIO(cover_bytes), "image/jpeg"),
