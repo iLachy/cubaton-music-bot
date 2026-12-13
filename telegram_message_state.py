@@ -86,6 +86,7 @@ class TelegramMessageState:
         self.data = loaded
 
     def _save(self) -> None:
+        self.data["updated_at"] = _now()
         if self.store is not None:
             try:
                 self.store.save_document("telegram_messages", self.data)
