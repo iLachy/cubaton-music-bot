@@ -7,3 +7,8 @@ def next_interval_timestamp(now: float, interval_seconds: int = 900) -> int:
     if interval_seconds <= 0:
         raise ValueError("interval_seconds debe ser mayor que cero.")
     return (int(now // interval_seconds) + 1) * interval_seconds
+
+
+def publication_enabled(value: str | None) -> bool:
+    """Solo habilita publicaciones cuando la variable es explícitamente afirmativa."""
+    return str(value or "").strip().casefold() in {"1", "true", "yes", "on"}
