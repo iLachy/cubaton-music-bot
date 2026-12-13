@@ -143,6 +143,9 @@ def run_forever() -> None:
         started = time.monotonic()
         log.info("Iniciando ciclo programado.")
         try:
+            # Revalidar en cada ciclo: un envío puede quedar ambiguo durante
+            # la ejecución anterior aunque el contenedor no se haya reiniciado.
+            _validate_startup()
             bot.main()
         except SystemExit as error:
             if error.code not in (None, 0):
