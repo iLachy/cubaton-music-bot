@@ -246,7 +246,7 @@ def resolve_required_youtube_music_button(track: dict) -> tuple[str, float]:
                         f"  Error de búsqueda [{error.get('query', 'consulta')}]: "
                         f"{error.get('error', 'error sin detalle')}"
                     )
-        raise RuntimeError("\n".join(lines))
+        raise RuntimeError("\\n".join(lines))
     return str(resolved["youtube_url"]), float(resolved.get("puntuacion_ytmusic") or 0.0)
 
 
