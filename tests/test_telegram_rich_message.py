@@ -46,7 +46,7 @@ class RichMessageBuilderTests(unittest.TestCase):
         self.assertEqual(blocks[4]["cells"], [[
             {
                 "text": [
-                    {"type": "superscript", "text": "DURACIÓN"},
+                    {"type": "superscript", "text": {"type": "subscript", "text": "DURACIÓN"}},
                     "\n⏳️ ",
                     "2:48",
                 ],
@@ -55,7 +55,7 @@ class RichMessageBuilderTests(unittest.TestCase):
             },
             {
                 "text": [
-                    {"type": "subscript", "text": "LANZAMIENTO"},
+                    {"type": "superscript", "text": {"type": "subscript", "text": "LANZAMIENTO"}},
                     "\n📆 ",
                     "13/12/2026",
                 ],
