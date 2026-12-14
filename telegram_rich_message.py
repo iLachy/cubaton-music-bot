@@ -85,7 +85,7 @@ def build_rich_message(cancion: dict, preview: dict | None = None) -> dict:
         {"type": "photo", "photo": {"type": "photo", "media": "attach://cover"}},
         {"type": "pullquote", "text": ["🎵 ", {"type": "italic", "text": title}]},
         {"type": "paragraph", "text": [{"type": "bold", "text": f"🎤 {artists}"}]},
-        {"type": "paragraph", "text": ["💿 ", {"type": "italic", "text": album}]},
+        {"type": "paragraph", "text": ["📀 ", {"type": "italic", "text": album}]},
     ]
 
     if release_date:
