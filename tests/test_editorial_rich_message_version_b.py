@@ -41,8 +41,16 @@ class EditorialVersionBTests(unittest.TestCase):
             "is_bordered": False,
             "is_striped": False,
             "cells": [[
-                {"text": "⏳ 3:30", "align": "center", "valign": "middle"},
-                {"text": "📆 29/5/2026", "align": "center", "valign": "middle"},
+                {
+                    "text": ["DURACIÓN\n", {"type": "bold", "text": "3:30"}],
+                    "align": "center",
+                    "valign": "middle",
+                },
+                {
+                    "text": ["LANZAMIENTO\n", {"type": "bold", "text": "29/5/2026"}],
+                    "align": "center",
+                    "valign": "middle",
+                },
             ]],
         })
         self.assertEqual(len(self.blocks[5]["cells"]), 1)
