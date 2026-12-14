@@ -51,6 +51,38 @@ class PrivateYTMButtonTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "403 Forbidden"):
             _get_deezer_track("123456")
 
+    @patch("scripts.test_rich_message_private_channel.requests.get")
+    def test_retries_jsonp_when_deezer_returns_api_error_in_json(self, get):
+        blocked_by_api = Mock(status_code=200)
+        blocked_by_api.json.return_value = {
+            "error": {"type": "Exception", "message": "Quota limit exceeded"}
+        }
+        fallback = Mock(
+            status_code=200,
+            text='deezerCallback({"id": 123456, "title": "Tema nuevo"});',
+        )
+        fallback.raise_for_status.return_value = None
+        get.side_effect = [blocked_by_api, fallback]
+
+        track = _get_deezer_track("123456")
+
+        self.assertEqual(track["id"], 123456)
+        self.assertEqual(get.call_count, 2)
+        self.assertEqual(get.call_args.kwargs["params"]["output"], "jsonp")
+
+    @patch("scripts.test_rich_message_private_channel.requests.get")
+    def test_reports_both_deezer_errors_when_jsonp_also_fails(self, get):
+        api_error = Mock(status_code=200)
+        api_error.json.return_value = {
+            "error": {"type": "Exception", "message": "Quota limit exceeded"}
+        }
+        fallback = Mock(status_code=200, text='deezerCallback({"error":{"message":"Blocked"}});')
+        fallback.raise_for_status.return_value = None
+        get.side_effect = [api_error, fallback]
+
+        with self.assertRaisesRegex(RuntimeError, "Quota limit exceeded.*Blocked"):
+            _get_deezer_track("123456")
+
     @patch("scripts.test_rich_message_private_channel.resolver_enlace_ytmusic")
     def test_returns_only_verified_ytm_link(self, resolver):
         resolver.return_value = {
