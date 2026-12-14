@@ -37,13 +37,19 @@ jobs:
           python-version: "3.11"
 
       - name: Install isolated test dependencies
-        run: python -m pip install --disable-pip-version-check requests mutagen
+        run: python -m pip install --disable-pip-version-check requests mutagen "ytmusicapi @ git+https://github.com/sigma67/ytmusicapi.git@86fcd17ee3ff0d19bc807558d4e1a637df395143"
 
       - name: Compile isolated test runner
-        run: python -m py_compile scripts/test_rich_message_private_channel.py tests/test_editorial_rich_message_version_b.py
+        run: python -m py_compile scripts/test_rich_message_private_channel.py release_link_resolver.py youtube_music_search.py tests/test_editorial_rich_message_version_b.py tests/test_release_link_resolver.py
 
       - name: Validate Version B payload
         run: python -m unittest discover -s tests -p 'test_editorial_rich_message_version_b.py'
+
+      - name: Validate Deezer to YouTube Music resolver
+        run: python -m unittest discover -s tests -p 'test_release_link_resolver.py'
+
+      - name: Validate private YTM-only test behavior
+        run: python -m unittest discover -s tests -p 'test_private_rich_message_ytm_button.py'
 
   send-private-test:
     if: ${{ inputs.confirm_send == true }}
@@ -62,7 +68,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install isolated test dependencies
-        run: python -m pip install --disable-pip-version-check requests mutagen
+        run: python -m pip install --disable-pip-version-check requests mutagen "ytmusicapi @ git+https://github.com/sigma67/ytmusicapi.git@86fcd17ee3ff0d19bc807558d4e1a637df395143"
 
       - name: Validate destination and send one Rich Message
         env:

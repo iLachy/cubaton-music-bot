@@ -120,7 +120,49 @@ def resolver_enlace_ytmusic(
         return resultado
 
     datos = respuesta.get("data")
-    if not isinstance(datos, dict) or not datos.get("encontrado"):
+    if not isinstance(datos, dict):
+        resultado["resolucion_ytmusic"] = "respuesta_invalida"
+        resultado["diagnostico_ytmusic"] = {
+            "titulo_buscado": titulo,
+            "artistas_buscados": artistas,
+            "isrc": resultado.get("isrc"),
+            "duracion_segundos": resultado.get("duracion_segundos"),
+            "detalle": "El buscador no devolvió un objeto data válido.",
+        }
+        return resultado
+
+    # Preserve compact evidence for troubleshooting without exposing full raw
+    # provider payloads or weakening the matching rules.
+    candidatos = []
+    for candidato in datos.get("resultados", [])[:5]:
+        if not isinstance(candidato, dict):
+            continue
+        candidatos.append({
+            "titulo": candidato.get("titulo"),
+            "artistas": candidato.get("artistas") or [],
+            "duracion_segundos": candidato.get("duracion_segundos"),
+            "score": candidato.get("score"),
+            "title_score": candidato.get("title_score"),
+            "artist_score": candidato.get("artist_score"),
+            "duration_score": candidato.get("duration_score"),
+            "disponible": candidato.get("disponible"),
+            "version_compatible": candidato.get("version_compatible"),
+            "version_reason": candidato.get("version_reason"),
+            "video_id": candidato.get("video_id"),
+        })
+    resultado["diagnostico_ytmusic"] = {
+        "titulo_buscado": datos.get("titulo_publicacion") or titulo,
+        "artistas_buscados": datos.get("artistas_buscados") or artistas,
+        "isrc": datos.get("isrc") or resultado.get("isrc"),
+        "duracion_segundos": resultado.get("duracion_segundos"),
+        "umbral": datos.get("umbral"),
+        "mejor_puntuacion": datos.get("mejor_puntuacion"),
+        "version_reason": datos.get("version_reason"),
+        "errores_busqueda": datos.get("errores_busqueda") or [],
+        "candidatos": candidatos,
+    }
+
+    if not datos.get("encontrado"):
         resultado["resolucion_ytmusic"] = "sin_coincidencia"
         return resultado
 

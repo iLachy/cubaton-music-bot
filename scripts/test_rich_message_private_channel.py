@@ -9,11 +9,21 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 from datetime import datetime
+from pathlib import Path
 from io import BytesIO
 from urllib.parse import urlparse
 
 import requests
+
+# When invoked as `python scripts/...`, Python puts scripts/ (not the
+# repository root) first on sys.path. The resolver lives at the repository root.
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
+
+from release_link_resolver import resolver_enlace_ytmusic
 
 TEST_CHAT_ID = "-1003715166953"
 PRODUCTION_CHAT = "@Cubaton_Music"
@@ -22,13 +32,78 @@ TELEGRAM_API = "https://api.telegram.org"
 TIMEOUT = 30
 
 
-def _get_json(url: str, *, params=None) -> dict:
-    response = requests.get(url, params=params, timeout=TIMEOUT)
-    response.raise_for_status()
-    payload = response.json()
-    if not isinstance(payload, dict) or payload.get("error"):
-        raise RuntimeError("El proveedor devolvió datos no válidos.")
+def _deezer_error(payload: object) -> str | None:
+    """Return a useful provider error without assuming Deezer's error shape."""
+    if not isinstance(payload, dict):
+        return "respuesta JSON inesperada"
+    error = payload.get("error")
+    if not error:
+        return None
+    if isinstance(error, dict):
+        message = error.get("message") or error.get("type") or error.get("code")
+        return str(message or "error de API sin descripción")
+    return str(error)
+
+
+def _decode_deezer_jsonp(body: str, callback: str) -> dict:
+    """Decode Deezer's JSONP response without evaluating provider JavaScript."""
+    pattern = rf"\s*{re.escape(callback)}\((.*)\)\s*;?\s*"
+    match = re.fullmatch(pattern, body or "", flags=re.DOTALL)
+    if not match:
+        raise RuntimeError("Deezer no devolvió un JSONP válido.")
+    try:
+        payload = json.loads(match.group(1))
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("Deezer devolvió un JSONP con datos inválidos.") from exc
+    error = _deezer_error(payload)
+    if error:
+        raise RuntimeError(f"Deezer rechazó la consulta JSONP: {error}.")
     return payload
+
+
+def _get_deezer_track(track_id: str) -> dict:
+    """Fetch track metadata, retrying JSONP for HTTP and API-level errors."""
+    url = f"{DEEZER_API}/track/{track_id}"
+    headers = {"User-Agent": "Mozilla/5.0 (compatible; CubatonMusicBotTest/1.0)"}
+    first_error = None
+
+    try:
+        response = requests.get(url, headers=headers, timeout=TIMEOUT)
+        if response.status_code != 403:
+            response.raise_for_status()
+            try:
+                payload = response.json()
+            except ValueError:
+                first_error = "la respuesta principal no contiene JSON válido"
+            else:
+                first_error = _deezer_error(payload)
+                if first_error is None and isinstance(payload, dict) and payload.get("id") is not None:
+                    return payload
+                if first_error is None:
+                    first_error = "la respuesta JSON no contiene metadatos de una canción"
+        else:
+            first_error = "HTTP 403 Forbidden"
+    except requests.RequestException as exc:
+        first_error = f"fallo HTTP en consulta principal: {exc}"
+
+    callback = "deezerCallback"
+    try:
+        fallback = requests.get(
+            url,
+            params={"output": "jsonp", "callback": callback},
+            headers={
+                "Accept": "application/javascript, text/javascript, */*;q=0.1",
+                **headers,
+            },
+            timeout=TIMEOUT,
+        )
+        fallback.raise_for_status()
+        return _decode_deezer_jsonp(fallback.text, callback)
+    except (requests.RequestException, RuntimeError) as exc:
+        raise RuntimeError(
+            "No se pudieron obtener metadatos de Deezer. "
+            f"Consulta JSON: {first_error}. Consulta JSONP: {exc}"
+        ) from exc
 
 
 def _telegram(token: str, method: str, *, data=None, files=None) -> dict:
@@ -99,8 +174,85 @@ def _format_date(value: str) -> str:
         return ""
 
 
+def _format_duration(seconds: int) -> str:
+    """Format the full Deezer track duration as M:SS or H:MM:SS."""
+    if isinstance(seconds, bool) or not isinstance(seconds, int) or seconds <= 0:
+        raise RuntimeError("Deezer no devolvió una duración completa válida.")
+    minutes, remaining_seconds = divmod(seconds, 60)
+    if minutes >= 60:
+        hours, minutes = divmod(minutes, 60)
+        return f"{hours}:{minutes:02d}:{remaining_seconds:02d}"
+    return f"{minutes}:{remaining_seconds:02d}"
+
+
+def resolve_required_youtube_music_button(track: dict) -> tuple[str, float]:
+    """Resolve a confident YTM match; never fall back to Deezer in this test."""
+    artist = (track.get("artist") or {}).get("name")
+    contributors = track.get("contributors") or []
+    artists = []
+    for name in [artist, *(item.get("name") for item in contributors if isinstance(item, dict))]:
+        value = str(name or "").strip()
+        if value and value.casefold() not in {item.casefold() for item in artists}:
+            artists.append(value)
+
+    deezer_track = {
+        "fuente": "deezer",
+        "titulo": str(track.get("title") or "").strip(),
+        "artistas": artists,
+        "isrc": track.get("isrc"),
+        "duracion_segundos": track.get("duration"),
+        "deezer_url": track.get("link") or f"https://www.deezer.com/track/{track.get('id')}",
+    }
+    resolved = resolver_enlace_ytmusic(deezer_track)
+    if resolved.get("resolucion_ytmusic") != "coincidencia" or not resolved.get("youtube_url"):
+        status = str(resolved.get("resolucion_ytmusic") or "sin_estado")
+        diagnostic = resolved.get("diagnostico_ytmusic") or {}
+        lines = [
+            "No se publicó: YouTube Music no devolvió una coincidencia fiable.",
+            f"Estado: {status}.",
+            f"Deezer: {deezer_track['titulo']} — {', '.join(artists)}.",
+            f"ISRC: {deezer_track.get('isrc') or 'no disponible'}; "
+            f"duración: {deezer_track.get('duracion_segundos') or 'no disponible'} s.",
+            "No se usará un botón Deezer en esta prueba.",
+        ]
+        if diagnostic:
+            lines.append("Diagnóstico YTM:")
+            lines.append(
+                "  Búsqueda: "
+                f"{diagnostic.get('titulo_buscado') or deezer_track['titulo']} — "
+                f"{', '.join(diagnostic.get('artistas_buscados') or artists)}."
+            )
+            lines.append(
+                f"  Mejor puntuación: {diagnostic.get('mejor_puntuacion')}; "
+                f"umbral: {diagnostic.get('umbral') or 'no informado'}."
+            )
+            if diagnostic.get("version_reason"):
+                lines.append(f"  Versiones: {diagnostic['version_reason']}")
+            for index, candidate in enumerate(diagnostic.get("candidatos") or [], start=1):
+                lines.append(
+                    f"  Candidato {index}: {candidate.get('titulo') or '(sin título)'} — "
+                    f"{', '.join(candidate.get('artistas') or []) or '(sin artistas)'}; "
+                    f"duración={candidate.get('duracion_segundos')}; "
+                    f"score={candidate.get('score')}; "
+                    f"título={candidate.get('title_score')}; "
+                    f"artista={candidate.get('artist_score')}; "
+                    f"duración_score={candidate.get('duration_score')}; "
+                    f"disponible={candidate.get('disponible')}; "
+                    f"versión_compatible={candidate.get('version_compatible')}."
+                )
+            for error in diagnostic.get("errores_busqueda") or []:
+                if isinstance(error, dict):
+                    lines.append(
+                        f"  Error de búsqueda [{error.get('query', 'consulta')}]: "
+                        f"{error.get('error', 'error sin detalle')}"
+                    )
+        raise RuntimeError("\\n".join(lines))
+    return str(resolved["youtube_url"]), float(resolved.get("puntuacion_ytmusic") or 0.0)
+
+
 def build_rich_message(
     track: dict,
+    track_duration: int,
     audio_duration: int,
     button_provider: str = "deezer",
     button_url: str | None = None,
@@ -129,15 +281,22 @@ def build_rich_message(
             "type": "pullquote",
             "text": ["🎵 ", {"type": "italic", "text": title}],
         },
-        {"type": "paragraph", "text": [{"type": "bold", "text": f"🎤 {artist}"}]},
+        {"type": "divider"},
+        {
+            "type": "heading",
+            "size": 3,
+            "text": [{"type": "bold", "text": f"🎤 {artist}"}],
+        },
     ]
     if album_title:
         blocks.append({
             "type": "paragraph",
-            "text": ["💿 ", {"type": "italic", "text": album_title}],
+            "text": f"💿 {album_title}",
         })
 
-    duration_text = f"⏳ {audio_duration // 60}:{audio_duration % 60:02d}"
+    # The editorial table shows the full song duration from Deezer. The
+    # native Telegram audio block below represents only the ~30s preview.
+    duration_text = f"⏳ {_format_duration(track_duration)}"
     if release_date:
         details_block = {
             "type": "table",
@@ -199,10 +358,11 @@ def main() -> None:
         raise RuntimeError("El ID Deezer debe ser numérico.")
 
     destination = _validate_private_destination(token)
-    track = _get_json(f"{DEEZER_API}/track/{track_id}")
+    track = _get_deezer_track(track_id)
     if str(track.get("id")) != track_id:
         raise RuntimeError("Deezer no devolvió exactamente el ID solicitado.")
     album = track.get("album") or {}
+    ytm_url, ytm_score = resolve_required_youtube_music_button(track)
     cover_url = album.get("cover_xl") or album.get("cover_big") or album.get("cover")
     preview_url = track.get("preview")
     if not cover_url or not preview_url:
@@ -217,7 +377,17 @@ def main() -> None:
     if not 28 <= duration <= 32:
         raise RuntimeError(f"El preview dura {duration}s; se esperaba un clip cercano a 30s.")
 
-    rich_message = build_rich_message(track, duration)
+    track_duration = track.get("duration")
+    if isinstance(track_duration, bool) or not isinstance(track_duration, int) or track_duration <= 0:
+        raise RuntimeError("Deezer no devolvió una duración completa válida.")
+
+    rich_message = build_rich_message(
+        track,
+        track_duration,
+        duration,
+        button_provider="youtube_music",
+        button_url=ytm_url,
+    )
     result = _telegram(
         token,
         "sendRichMessage",
@@ -233,6 +403,8 @@ def main() -> None:
     print("Prueba enviada correctamente.")
     print(f"Canal privado: {destination.get('title', '(sin título)')}")
     print(f"Lanzamiento: {track.get('title')} — {(track.get('artist') or {}).get('name')}")
+    print(f"YouTube Music: {ytm_url} (coincidencia: {ytm_score:.2f})")
+    print(f"Duración de la canción: {_format_duration(track_duration)}")
     print(f"Preview: {duration}s; {len(audio_bytes)} bytes")
     print(f"Portada: {len(cover_bytes)} bytes")
     print(f"Telegram message_id: {result.get('message_id')}")
