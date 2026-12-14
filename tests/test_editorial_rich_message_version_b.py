@@ -35,12 +35,16 @@ class EditorialVersionBTests(unittest.TestCase):
     def test_duration_and_date_share_one_aligned_row(self):
         self.assertEqual(self.blocks[4], {
             "type": "table",
-            "is_compact": True,
+            "is_bordered": False,
+            "is_striped": False,
             "cells": [[
-                {"text": "⏳ 0:30", "align": "left"},
-                {"text": "📆 29/5/2026", "align": "right"},
+                {"text": "⏳ 0:30", "align": "center", "valign": "middle"},
+                {"text": "📆 29/5/2026", "align": "center", "valign": "middle"},
             ]],
         })
+        self.assertEqual(len(self.blocks[4]["cells"]), 1)
+        self.assertEqual(len(self.blocks[4]["cells"][0]), 2)
+        self.assertTrue(all("is_header" not in cell for cell in self.blocks[4]["cells"][0]))
 
     def test_native_audio_and_preview_label_are_preserved(self):
         self.assertEqual(self.blocks[5], {"type": "divider"})
