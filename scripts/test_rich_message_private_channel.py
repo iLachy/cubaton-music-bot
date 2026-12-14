@@ -305,7 +305,7 @@ def build_rich_message(
             "cells": [[
                 {
                     "text": [
-                        {"type": "superscript", "text": "DURACIÓN"},
+                        {"type": "superscript", "text": {"type": "subscript", "text": "DURACIÓN"}},
                         "\n⏳️ ",
                         _format_duration(track_duration),
                     ],
@@ -314,7 +314,7 @@ def build_rich_message(
                 },
                 {
                     "text": [
-                        {"type": "subscript", "text": "LANZAMIENTO"},
+                        {"type": "superscript", "text": {"type": "subscript", "text": "LANZAMIENTO"}},
                         "\n📆 ",
                         release_date,
                     ],
