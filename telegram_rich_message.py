@@ -94,8 +94,24 @@ def build_rich_message(cancion: dict, preview: dict | None = None) -> dict:
             "is_bordered": False,
             "is_striped": False,
             "cells": [[
-                {"text": f"⏳ {duration}", "align": "center", "valign": "middle"},
-                {"text": f"📆 {release_date}", "align": "center", "valign": "middle"},
+                {
+                    "text": [
+                        {"type": "superscript", "text": {"type": "subscript", "text": "DURACIÓN"}},
+                        "\n⏳️ ",
+                        duration,
+                    ],
+                    "align": "center",
+                    "valign": "middle",
+                },
+                {
+                    "text": [
+                        {"type": "superscript", "text": {"type": "subscript", "text": "LANZAMIENTO"}},
+                        "\n📆 ",
+                        release_date,
+                    ],
+                    "align": "center",
+                    "valign": "middle",
+                },
             ]],
         })
     else:

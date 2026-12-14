@@ -110,7 +110,12 @@ class PrivateYTMButtonTests(unittest.TestCase):
         details = next(block for block in blocks if block["type"] == "table")
         audio = next(block for block in blocks if block["type"] == "audio")
 
-        self.assertEqual(details["cells"][0][0]["text"], "⏳ 3:30")
+        self.assertEqual(details["cells"][0][0]["text"], [
+            {"type": "superscript", "text": {"type": "subscript", "text": "DURACIÓN"}}, "\n⏳️ ", "3:30"
+        ])
+        self.assertEqual(details["cells"][0][1]["text"], [
+            {"type": "superscript", "text": {"type": "subscript", "text": "LANZAMIENTO"}}, "\n📆 ", "1/12/2026"
+        ])
         self.assertEqual(audio["audio"]["duration"], 30)
 
     def test_duration_format_supports_hours(self):
@@ -123,7 +128,9 @@ class PrivateYTMButtonTests(unittest.TestCase):
             button_url="https://music.youtube.com/watch?v=verified123",
         )
         details = next(block for block in message["blocks"] if block["type"] == "table")
-        self.assertEqual(details["cells"][0][0]["text"], "⏳ 1:02:03")
+        self.assertEqual(details["cells"][0][0]["text"], [
+            {"type": "superscript", "text": {"type": "subscript", "text": "DURACIÓN"}}, "\n⏳️ ", "1:02:03"
+        ])
 
     @patch("scripts.test_rich_message_private_channel.resolver_enlace_ytmusic")
     def test_refuses_to_publish_when_ytm_match_is_not_confident(self, resolver):
