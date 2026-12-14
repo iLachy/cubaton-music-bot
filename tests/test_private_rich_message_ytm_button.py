@@ -15,6 +15,7 @@ class PrivateYTMButtonTests(unittest.TestCase):
             "artist": {"name": "Artista Uno"},
             "contributors": [{"name": "Artista Dos"}, {"name": "Artista Uno"}],
             "duration": 210,
+            "album": {"title": "Single", "release_date": "2026-12-01"},
             "isrc": "CUB123456789",
             "link": "https://www.deezer.com/track/123456",
         }
