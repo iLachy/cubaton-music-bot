@@ -28,6 +28,7 @@ from artists import ARTISTAS
 from logging_setup import get_logger
 from telegram_message_state import TelegramMessageState, PublicationStateError
 from release_link_resolver import resolver_enlace_ytmusic
+from telegram_rich_message import send_rich_message
 from bot_candidate_policy_adapter import evaluar_cancion_bot
 
 log = get_logger("bot")
@@ -2991,23 +2992,25 @@ def main():
                 enviar_alerta_error(cancion, "Revisión de publicación", detalle)
                 continue
 
-            # Buscar el preview solo si aún no está resuelto.
+            # Resolver primero la disponibilidad del preview. Un fallo temporal
+            # no se interpreta como ausencia definitiva: se aplaza la publicación
+            # nueva para poder incluir el audio en el mismo Rich Message.
             preview = None
+            preview_busqueda_temporal = False
             if preview_step.get("status") in ("pending", "failed"):
                 if ENVIAR_PREVIEW_AUDIO:
                     try:
                         preview = buscar_preview(cancion)
                     except PreviewSearchTemporaryError as error:
-                        # Un fallo de proveedor no demuestra que el preview no exista.
-                        # Se conserva como failed para reintentarlo en el próximo ciclo.
+                        preview_busqueda_temporal = True
                         publication_state.mark_failed(
                             song_key,
                             "preview",
                             f"Error temporal buscando preview: {error}",
                         )
                         print(
-                            "Preview pendiente de reintento por fallo temporal: "
-                            f"{error}"
+                            "Preview pendiente de reintento; se aplaza el Rich Message "
+                            f"para no publicar sin audio por un fallo temporal: {error}"
                         )
                     else:
                         if preview is None:
@@ -3023,56 +3026,89 @@ def main():
                         "El envío de previews está desactivado en config.py.",
                     )
 
-            # Si el preview ya fue enviado o se determinó que no existe,
-            # no hace falta volver a buscarlo.
             preview_step = publication_state.get_step(song_key, "preview")
-            preview_disponible = (
-                preview is not None
-                or preview_step.get("status") == "sent"
-            )
             cover_step = publication_state.get_step(song_key, "cover")
 
-            if cover_step.get("status") != "sent":
-                exito, cover_message_id, error = publicar_cancion(
-                    cancion,
-                    con_boton=(BOTON_EN_POST or not preview_disponible),
-                    publication_state=publication_state,
-                    song_key=song_key,
-                )
-                if not exito:
-                    print("ERROR AL PUBLICAR LA PORTADA")
-                    print(error)
-                    errores += 1
-                    enviar_alerta_error(cancion, "Publicación de portada", error)
-                    continue
-                print(f"Portada publicada. message_id={cover_message_id}")
-            else:
-                print(
-                    "Portada ya publicada; se conserva message_id="
-                    f"{cover_step.get('message_id')}. No se duplica."
-                )
+            # Solo las canciones que nunca han enviado portada ni audio usan
+            # Rich Message. Los registros parcialmente publicados con el flujo
+            # anterior continúan por la ruta legacy para no duplicar mensajes.
+            legacy_partial = (
+                cover_step.get("status") == "sent"
+                or preview_step.get("status") == "sent"
+            )
 
-            # El preview se envía únicamente si todavía no se ha enviado.
-            preview_step = publication_state.get_step(song_key, "preview")
-            if preview is not None and preview_step.get("status") != "sent":
-                exito, preview_message_id, error = enviar_preview_audio(
+            if not legacy_partial:
+                if preview_busqueda_temporal:
+                    print(
+                        "Publicación aplazada: se reintentará la búsqueda del preview "
+                        "en el próximo ciclo."
+                    )
+                    continue
+
+                exito, rich_message_id, error = send_rich_message(
                     cancion,
                     preview,
                     publication_state,
                     song_key,
+                    TELEGRAM_API,
+                    TELEGRAM_CHAT_ID,
                 )
                 if not exito:
-                    print("ERROR AL PUBLICAR EL PREVIEW")
+                    print("ERROR AL PUBLICAR RICH MESSAGE")
                     print(error)
                     errores += 1
-                    enviar_alerta_error(cancion, "Publicación de preview", error)
+                    enviar_alerta_error(cancion, "Publicación Rich Message", error)
                     continue
-                print(f"Preview publicado. message_id={preview_message_id}")
-            elif preview_step.get("status") == "sent":
-                print(
-                    "Preview ya publicado; se conserva message_id="
-                    f"{preview_step.get('message_id')}. No se duplica."
+                print(f"Rich Message publicado. message_id={rich_message_id}")
+
+            else:
+                # Compatibilidad con publicaciones antiguas que ya enviaron
+                # uno de sus dos mensajes antes de esta actualización.
+                preview_disponible = (
+                    preview is not None
+                    or preview_step.get("status") == "sent"
                 )
+
+                if cover_step.get("status") != "sent":
+                    exito, cover_message_id, error = publicar_cancion(
+                        cancion,
+                        con_boton=(BOTON_EN_POST or not preview_disponible),
+                        publication_state=publication_state,
+                        song_key=song_key,
+                    )
+                    if not exito:
+                        print("ERROR AL PUBLICAR LA PORTADA")
+                        print(error)
+                        errores += 1
+                        enviar_alerta_error(cancion, "Publicación de portada", error)
+                        continue
+                    print(f"Portada publicada. message_id={cover_message_id}")
+                else:
+                    print(
+                        "Portada ya publicada; se conserva message_id="
+                        f"{cover_step.get('message_id')}. No se duplica."
+                    )
+
+                preview_step = publication_state.get_step(song_key, "preview")
+                if preview is not None and preview_step.get("status") != "sent":
+                    exito, preview_message_id, error = enviar_preview_audio(
+                        cancion,
+                        preview,
+                        publication_state,
+                        song_key,
+                    )
+                    if not exito:
+                        print("ERROR AL PUBLICAR EL PREVIEW")
+                        print(error)
+                        errores += 1
+                        enviar_alerta_error(cancion, "Publicación de preview", error)
+                        continue
+                    print(f"Preview publicado. message_id={preview_message_id}")
+                elif preview_step.get("status") == "sent":
+                    print(
+                        "Preview ya publicado; se conserva message_id="
+                        f"{preview_step.get('message_id')}. No se duplica."
+                    )
 
             # La canción solo entra en el estado de deduplicación cuando
             # portada y preview están resueltos (enviado/no disponible).
