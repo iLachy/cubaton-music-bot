@@ -9,11 +9,19 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 from datetime import datetime
+from pathlib import Path
 from io import BytesIO
 from urllib.parse import urlparse
 
 import requests
+
+# When invoked as `python scripts/...`, Python puts scripts/ (not the
+# repository root) first on sys.path. The resolver lives at the repository root.
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
 
 from release_link_resolver import resolver_enlace_ytmusic
 
