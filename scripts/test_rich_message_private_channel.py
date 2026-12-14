@@ -109,6 +109,17 @@ def _format_date(value: str) -> str:
         return ""
 
 
+def _format_duration(seconds: int) -> str:
+    """Format the full Deezer track duration as M:SS or H:MM:SS."""
+    if isinstance(seconds, bool) or not isinstance(seconds, int) or seconds <= 0:
+        raise RuntimeError("Deezer no devolvió una duración completa válida.")
+    minutes, remaining_seconds = divmod(seconds, 60)
+    if minutes >= 60:
+        hours, minutes = divmod(minutes, 60)
+        return f"{hours}:{minutes:02d}:{remaining_seconds:02d}"
+    return f"{minutes}:{remaining_seconds:02d}"
+
+
 def resolve_required_youtube_music_button(track: dict) -> tuple[str, float]:
     """Resolve a confident YTM match; never fall back to Deezer in this test."""
     artist = (track.get("artist") or {}).get("name")
@@ -139,6 +150,7 @@ def resolve_required_youtube_music_button(track: dict) -> tuple[str, float]:
 
 def build_rich_message(
     track: dict,
+    track_duration: int,
     audio_duration: int,
     button_provider: str = "deezer",
     button_url: str | None = None,
@@ -175,7 +187,9 @@ def build_rich_message(
             "text": ["💿 ", {"type": "italic", "text": album_title}],
         })
 
-    duration_text = f"⏳ {audio_duration // 60}:{audio_duration % 60:02d}"
+    # The editorial table shows the full song duration from Deezer. The
+    # native Telegram audio block below represents only the ~30s preview.
+    duration_text = f"⏳ {_format_duration(track_duration)}"
     if release_date:
         details_block = {
             "type": "table",
@@ -256,8 +270,13 @@ def main() -> None:
     if not 28 <= duration <= 32:
         raise RuntimeError(f"El preview dura {duration}s; se esperaba un clip cercano a 30s.")
 
+    track_duration = track.get("duration")
+    if isinstance(track_duration, bool) or not isinstance(track_duration, int) or track_duration <= 0:
+        raise RuntimeError("Deezer no devolvió una duración completa válida.")
+
     rich_message = build_rich_message(
         track,
+        track_duration,
         duration,
         button_provider="youtube_music",
         button_url=ytm_url,
@@ -278,6 +297,7 @@ def main() -> None:
     print(f"Canal privado: {destination.get('title', '(sin título)')}")
     print(f"Lanzamiento: {track.get('title')} — {(track.get('artist') or {}).get('name')}")
     print(f"YouTube Music: {ytm_url} (coincidencia: {ytm_score:.2f})")
+    print(f"Duración de la canción: {_format_duration(track_duration)}")
     print(f"Preview: {duration}s; {len(audio_bytes)} bytes")
     print(f"Portada: {len(cover_bytes)} bytes")
     print(f"Telegram message_id: {result.get('message_id')}")
