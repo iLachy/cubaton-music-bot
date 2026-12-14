@@ -41,7 +41,7 @@ class RichMessageBuilderTests(unittest.TestCase):
             [{"type": "bold", "text": "🎤 Artista A, Artista B"}],
         )
         self.assertEqual(blocks[3]["text"], [
-            "💿 ", {"type": "italic", "text": "EP de prueba"}
+            "📀 ", {"type": "italic", "text": "EP de prueba"}
         ])
         self.assertEqual(blocks[4]["cells"], [[
             {"text": "⏳ 2:48", "align": "center", "valign": "middle"},
