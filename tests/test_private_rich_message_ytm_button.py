@@ -128,7 +128,9 @@ class PrivateYTMButtonTests(unittest.TestCase):
             button_url="https://music.youtube.com/watch?v=verified123",
         )
         details = next(block for block in message["blocks"] if block["type"] == "table")
-        self.assertEqual(details["cells"][0][0]["text"], "⏳ 1:02:03")
+        self.assertEqual(details["cells"][0][0]["text"], [
+            "DURACIÓN\n", {"type": "bold", "text": "1:02:03"}
+        ])
 
     @patch("scripts.test_rich_message_private_channel.resolver_enlace_ytmusic")
     def test_refuses_to_publish_when_ytm_match_is_not_confident(self, resolver):
