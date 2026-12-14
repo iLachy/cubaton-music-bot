@@ -42,12 +42,20 @@ class EditorialVersionBTests(unittest.TestCase):
             "is_striped": False,
             "cells": [[
                 {
-                    "text": ["DURACIÓN\n", {"type": "bold", "text": "3:30"}],
+                    "text": [
+                        {"type": "superscript", "text": "DURACIÓN"},
+                        "\n⏳️ ",
+                        "3:30",
+                    ],
                     "align": "center",
                     "valign": "middle",
                 },
                 {
-                    "text": ["LANZAMIENTO\n", {"type": "bold", "text": "29/5/2026"}],
+                    "text": [
+                        {"type": "subscript", "text": "LANZAMIENTO"},
+                        "\n📆 ",
+                        "29/5/2026",
+                    ],
                     "align": "center",
                     "valign": "middle",
                 },
