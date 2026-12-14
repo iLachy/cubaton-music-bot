@@ -15,6 +15,8 @@ from urllib.parse import urlparse
 
 import requests
 
+from release_link_resolver import resolver_enlace_ytmusic
+
 TEST_CHAT_ID = "-1003715166953"
 PRODUCTION_CHAT = "@Cubaton_Music"
 DEEZER_API = "https://api.deezer.com"
@@ -97,6 +99,34 @@ def _format_date(value: str) -> str:
         return datetime.strptime(value[:10], "%Y-%m-%d").strftime("%-d/%-m/%Y")
     except (TypeError, ValueError):
         return ""
+
+
+def resolve_required_youtube_music_button(track: dict) -> tuple[str, float]:
+    """Resolve a confident YTM match; never fall back to Deezer in this test."""
+    artist = (track.get("artist") or {}).get("name")
+    contributors = track.get("contributors") or []
+    artists = []
+    for name in [artist, *(item.get("name") for item in contributors if isinstance(item, dict))]:
+        value = str(name or "").strip()
+        if value and value.casefold() not in {item.casefold() for item in artists}:
+            artists.append(value)
+
+    deezer_track = {
+        "fuente": "deezer",
+        "titulo": str(track.get("title") or "").strip(),
+        "artistas": artists,
+        "isrc": track.get("isrc"),
+        "duracion_segundos": track.get("duration"),
+        "deezer_url": track.get("link") or f"https://www.deezer.com/track/{track.get('id')}",
+    }
+    resolved = resolver_enlace_ytmusic(deezer_track)
+    if resolved.get("resolucion_ytmusic") != "coincidencia" or not resolved.get("youtube_url"):
+        status = str(resolved.get("resolucion_ytmusic") or "sin_estado")
+        raise RuntimeError(
+            "No se publicó: YouTube Music no devolvió una coincidencia fiable "
+            f"(estado: {status}). No se usará un botón Deezer en esta prueba."
+        )
+    return str(resolved["youtube_url"]), float(resolved.get("puntuacion_ytmusic") or 0.0)
 
 
 def build_rich_message(
@@ -203,6 +233,7 @@ def main() -> None:
     if str(track.get("id")) != track_id:
         raise RuntimeError("Deezer no devolvió exactamente el ID solicitado.")
     album = track.get("album") or {}
+    ytm_url, ytm_score = resolve_required_youtube_music_button(track)
     cover_url = album.get("cover_xl") or album.get("cover_big") or album.get("cover")
     preview_url = track.get("preview")
     if not cover_url or not preview_url:
@@ -217,7 +248,12 @@ def main() -> None:
     if not 28 <= duration <= 32:
         raise RuntimeError(f"El preview dura {duration}s; se esperaba un clip cercano a 30s.")
 
-    rich_message = build_rich_message(track, duration)
+    rich_message = build_rich_message(
+        track,
+        duration,
+        button_provider="youtube_music",
+        button_url=ytm_url,
+    )
     result = _telegram(
         token,
         "sendRichMessage",
@@ -233,6 +269,7 @@ def main() -> None:
     print("Prueba enviada correctamente.")
     print(f"Canal privado: {destination.get('title', '(sin título)')}")
     print(f"Lanzamiento: {track.get('title')} — {(track.get('artist') or {}).get('name')}")
+    print(f"YouTube Music: {ytm_url} (coincidencia: {ytm_score:.2f})")
     print(f"Preview: {duration}s; {len(audio_bytes)} bytes")
     print(f"Portada: {len(cover_bytes)} bytes")
     print(f"Telegram message_id: {result.get('message_id')}")
