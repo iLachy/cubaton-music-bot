@@ -1,7 +1,10 @@
 import unittest
 from unittest.mock import patch
 
-from scripts.test_rich_message_private_channel import resolve_required_youtube_music_button
+from scripts.test_rich_message_private_channel import (
+    build_rich_message,
+    resolve_required_youtube_music_button,
+)
 
 
 class PrivateYTMButtonTests(unittest.TestCase):
@@ -30,6 +33,33 @@ class PrivateYTMButtonTests(unittest.TestCase):
         self.assertEqual(song["fuente"], "deezer")
         self.assertEqual(song["artistas"], ["Artista Uno", "Artista Dos"])
         self.assertEqual(song["duracion_segundos"], 210)
+
+    def test_table_uses_full_track_duration_not_preview_duration(self):
+        message = build_rich_message(
+            self.track,
+            track_duration=self.track["duration"],
+            audio_duration=30,
+            button_provider="youtube_music",
+            button_url="https://music.youtube.com/watch?v=verified123",
+        )
+        blocks = message["blocks"]
+        details = next(block for block in blocks if block["type"] == "table")
+        audio = next(block for block in blocks if block["type"] == "audio")
+
+        self.assertEqual(details["cells"][0][0]["text"], "⏳ 3:30")
+        self.assertEqual(audio["audio"]["duration"], 30)
+
+    def test_duration_format_supports_hours(self):
+        track = {**self.track, "duration": 3723}
+        message = build_rich_message(
+            track,
+            track_duration=3723,
+            audio_duration=30,
+            button_provider="youtube_music",
+            button_url="https://music.youtube.com/watch?v=verified123",
+        )
+        details = next(block for block in message["blocks"] if block["type"] == "table")
+        self.assertEqual(details["cells"][0][0]["text"], "⏳ 1:02:03")
 
     @patch("scripts.test_rich_message_private_channel.resolver_enlace_ytmusic")
     def test_refuses_to_publish_when_ytm_match_is_not_confident(self, resolver):
