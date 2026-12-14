@@ -169,28 +169,37 @@ def send_rich_message(
     has_preview = preview is not None
     publication_state.mark_rich_message_sending(song_key, has_preview=has_preview)
 
-    files = {
-        "cover": (cover_name, BytesIO(cover_bytes), cover_mime),
-    }
-    if has_preview:
-        files["audio"] = (
-            f"{cancion.get('id') or 'preview'}.{preview.get('extension') or 'm4a'}",
-            BytesIO(preview["bytes"]),
-            preview.get("mime") or "audio/mp4",
-        )
+    def build_files():
+        # Crear streams nuevos en cada intento: requests consume los BytesIO
+        # durante el multipart y un reintento 429 no puede reutilizar streams EOF.
+        payload_files = {
+            "cover": (cover_name, BytesIO(cover_bytes), cover_mime),
+        }
+        if has_preview:
+            payload_files["audio"] = (
+                f"{cancion.get('id') or 'preview'}.{preview.get('extension') or 'm4a'}",
+                BytesIO(preview["bytes"]),
+                preview.get("mime") or "audio/mp4",
+            )
+        return payload_files
 
     try:
         response = None
         for attempt in range(2):
-            response = requests.post(
-                f"{telegram_api}/sendRichMessage",
-                data={
-                    "chat_id": chat_id,
-                    "rich_message": json.dumps(rich_message, ensure_ascii=False),
-                },
-                files=files,
-                timeout=60,
-            )
+            files = build_files()
+            try:
+                response = requests.post(
+                    f"{telegram_api}/sendRichMessage",
+                    data={
+                        "chat_id": chat_id,
+                        "rich_message": json.dumps(rich_message, ensure_ascii=False),
+                    },
+                    files=files,
+                    timeout=60,
+                )
+            finally:
+                for _, stream, _ in files.values():
+                    stream.close()
             if response.status_code != 429 or attempt:
                 break
             try:
