@@ -23,7 +23,7 @@ class EditorialVersionBTests(unittest.TestCase):
             "text": ["🎵 ", {"type": "italic", "text": "Cuba (Prod. by Roberto Ferrante)"}],
         })
 
-    def test_artist_is_bold_and_album_is_italic(self):
+    def test_artist_is_bold_and_album_or_ep_is_plain_text(self):
         self.assertEqual(self.blocks[2], {"type": "divider"})
         self.assertEqual(self.blocks[3], {
             "type": "heading",
@@ -32,7 +32,7 @@ class EditorialVersionBTests(unittest.TestCase):
         })
         self.assertEqual(self.blocks[4], {
             "type": "paragraph",
-            "text": ["💿 ", {"type": "italic", "text": "Todos Los Días Son Iguales"}],
+            "text": "💿 Todos Los Días Son Iguales",
         })
 
     def test_duration_and_date_share_one_aligned_row(self):
