@@ -6,6 +6,7 @@ class EditorialVersionBTests(unittest.TestCase):
     def setUp(self):
         self.track = {
             "id": 123456,
+            "duration": 210,
             "title": "Cuba (Prod. by Roberto Ferrante)",
             "artist": {"name": "Charly & Johayron"},
             "album": {
@@ -13,7 +14,7 @@ class EditorialVersionBTests(unittest.TestCase):
                 "release_date": "2026-05-29",
             },
         }
-        self.blocks = build_rich_message(self.track, 30)["blocks"]
+        self.blocks = build_rich_message(self.track, self.track["duration"], 30)["blocks"]
 
     def test_pullquote_is_first_text_block_after_cover(self):
         self.assertEqual(self.blocks[0]["type"], "photo")
@@ -38,7 +39,7 @@ class EditorialVersionBTests(unittest.TestCase):
             "is_bordered": False,
             "is_striped": False,
             "cells": [[
-                {"text": "⏳ 0:30", "align": "center", "valign": "middle"},
+                {"text": "⏳ 3:30", "align": "center", "valign": "middle"},
                 {"text": "📆 29/5/2026", "align": "center", "valign": "middle"},
             ]],
         })
@@ -72,6 +73,7 @@ class EditorialVersionBTests(unittest.TestCase):
     def test_youtube_music_button_remains_red(self):
         message = build_rich_message(
             self.track,
+            self.track["duration"],
             30,
             button_provider="youtube_music",
             button_url="https://music.youtube.com/watch?v=example",
@@ -84,6 +86,7 @@ class EditorialVersionBTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             build_rich_message(
                 {"id": "bad", "title": "Track", "artist": {"name": "Artist"}},
+                210,
                 30,
             )
 
