@@ -110,7 +110,12 @@ class PrivateYTMButtonTests(unittest.TestCase):
         details = next(block for block in blocks if block["type"] == "table")
         audio = next(block for block in blocks if block["type"] == "audio")
 
-        self.assertEqual(details["cells"][0][0]["text"], "⏳ 3:30")
+        self.assertEqual(details["cells"][0][0]["text"], [
+            "DURACIÓN\n", {"type": "bold", "text": "3:30"}
+        ])
+        self.assertEqual(details["cells"][0][1]["text"], [
+            "LANZAMIENTO\n", {"type": "bold", "text": "1/12/2026"}
+        ])
         self.assertEqual(audio["audio"]["duration"], 30)
 
     def test_duration_format_supports_hours(self):
