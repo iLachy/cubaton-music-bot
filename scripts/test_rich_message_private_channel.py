@@ -246,7 +246,7 @@ def resolve_required_youtube_music_button(track: dict) -> tuple[str, float]:
                         f"  Error de búsqueda [{error.get('query', 'consulta')}]: "
                         f"{error.get('error', 'error sin detalle')}"
                     )
-        raise RuntimeError("\\n".join(lines))
+        raise RuntimeError("\n".join(lines))
     return str(resolved["youtube_url"]), float(resolved.get("puntuacion_ytmusic") or 0.0)
 
 
@@ -303,8 +303,16 @@ def build_rich_message(
             "is_bordered": False,
             "is_striped": False,
             "cells": [[
-                {"text": duration_text, "align": "center", "valign": "middle"},
-                {"text": f"📆 {release_date}", "align": "center", "valign": "middle"},
+                {
+                    "text": ["DURACIÓN\n", {"type": "bold", "text": _format_duration(track_duration)}],
+                    "align": "center",
+                    "valign": "middle",
+                },
+                {
+                    "text": ["LANZAMIENTO\n", {"type": "bold", "text": release_date}],
+                    "align": "center",
+                    "valign": "middle",
+                },
             ]],
         }
     else:
