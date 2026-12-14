@@ -111,10 +111,10 @@ class PrivateYTMButtonTests(unittest.TestCase):
         audio = next(block for block in blocks if block["type"] == "audio")
 
         self.assertEqual(details["cells"][0][0]["text"], [
-            {"type": "superscript", "text": "DURACIÓN"}, "\n⏳️ ", "3:30"
+            {"type": "superscript", "text": {"type": "subscript", "text": "DURACIÓN"}}, "\n⏳️ ", "3:30"
         ])
         self.assertEqual(details["cells"][0][1]["text"], [
-            {"type": "subscript", "text": "LANZAMIENTO"}, "\n📆 ", "1/12/2026"
+            {"type": "superscript", "text": {"type": "subscript", "text": "LANZAMIENTO"}}, "\n📆 ", "1/12/2026"
         ])
         self.assertEqual(audio["audio"]["duration"], 30)
 
@@ -129,7 +129,7 @@ class PrivateYTMButtonTests(unittest.TestCase):
         )
         details = next(block for block in message["blocks"] if block["type"] == "table")
         self.assertEqual(details["cells"][0][0]["text"], [
-            {"type": "superscript", "text": "DURACIÓN"}, "\n⏳️ ", "1:02:03"
+            {"type": "superscript", "text": {"type": "subscript", "text": "DURACIÓN"}}, "\n⏳️ ", "1:02:03"
         ])
 
     @patch("scripts.test_rich_message_private_channel.resolver_enlace_ytmusic")
