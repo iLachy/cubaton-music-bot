@@ -99,30 +99,65 @@ def _format_date(value: str) -> str:
         return ""
 
 
-def build_rich_message(track: dict, audio_duration: int) -> dict:
-    """Compose Version A: editorial hierarchy, native audio and compact URL button."""
+def build_rich_message(
+    track: dict,
+    audio_duration: int,
+    button_provider: str = "deezer",
+    button_url: str | None = None,
+) -> dict:
+    """Compose Version B: original cover, pull quote, editorial metadata and native audio."""
     title = str(track.get("title") or "").strip()
     artist = str((track.get("artist") or {}).get("name") or "").strip()
     album = track.get("album") or {}
     album_title = str(album.get("title") or "").strip()
     release_date = _format_date(str(album.get("release_date") or track.get("release_date") or ""))
     track_id = str(track.get("id") or "")
+    provider = str(button_provider or "").strip().lower()
+    button_options = {
+        "deezer": ("Deezer", "primary"),
+        "youtube_music": ("YouTube Music", "danger"),
+    }
+    if provider not in button_options:
+        raise RuntimeError("La plataforma del botón debe ser Deezer o YouTube Music.")
+    button_label, button_style = button_options[provider]
     if not title or not artist or not re.fullmatch(r"\d+", track_id):
         raise RuntimeError("Deezer no devolvió título, artista e ID válidos.")
 
     blocks = [
         {"type": "photo", "photo": {"type": "photo", "media": "attach://cover"}},
-        {"type": "paragraph", "text": f"🎤 {artist}"},
-        {"type": "paragraph", "text": ["> 🎵 ", {"type": "bold", "text": title}]},
+        {
+            "type": "pullquote",
+            "text": ["🎵 ", {"type": "italic", "text": title}],
+        },
+        {"type": "paragraph", "text": [{"type": "bold", "text": f"🎤 {artist}"}]},
     ]
     if album_title:
-        blocks.append({"type": "paragraph", "text": ["📀 ", {"type": "italic", "text": album_title}]})
+        blocks.append({
+            "type": "paragraph",
+            "text": ["💿 ", {"type": "italic", "text": album_title}],
+        })
 
-    details = [f"⏳ {audio_duration // 60}:{audio_duration % 60:02d}"]
+    duration_text = f"⏳ {audio_duration // 60}:{audio_duration % 60:02d}"
     if release_date:
-        details.append(f"📆 {release_date}")
+        details_block = {
+            "type": "table",
+            "is_bordered": False,
+            "is_striped": False,
+            "cells": [[
+                {"text": duration_text, "align": "center", "valign": "middle"},
+                {"text": f"📆 {release_date}", "align": "center", "valign": "middle"},
+            ]],
+        }
+    else:
+        details_block = {"type": "paragraph", "text": duration_text}
+    resolved_button_url = button_url or track.get("button_url") or track.get("youtube_url")
+    if not resolved_button_url:
+        if provider == "deezer":
+            resolved_button_url = f"https://www.deezer.com/track/{track_id}"
+        else:
+            raise RuntimeError("Falta la URL de YouTube Music para el botón.")
     blocks.extend([
-        {"type": "paragraph", "text": "  ·  ".join(details)},
+        details_block,
         {"type": "divider"},
         {
             "type": "audio",
@@ -133,17 +168,24 @@ def build_rich_message(track: dict, audio_duration: int) -> dict:
                 "performer": artist,
                 "duration": audio_duration,
             },
+            "caption": {
+                "text": {
+                    "type": "subscript",
+                    "text": {"type": "superscript", "text": "Preview oficial"},
+                },
+            },
         },
         {
             "type": "buttons",
-            "align": "right",
+            "align": "center",
             "buttons": [{
-                "text": "Deezer ↗",
-                "url": f"https://www.deezer.com/track/{track_id}",
+                "text": button_label,
+                "style": button_style,
+                "url": resolved_button_url,
             }],
         },
         {"type": "divider"},
-        {"type": "footer", "text": [{"type": "bold", "text": "@Cubatón_Music"}]},
+        {"type": "footer", "text": [{"type": "bold", "text": "@Cubaton_Music"}]},
     ])
     return {"blocks": blocks}
 
