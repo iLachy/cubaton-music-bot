@@ -1,7 +1,8 @@
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from scripts.test_rich_message_private_channel import (
+    _get_deezer_track,
     build_rich_message,
     resolve_required_youtube_music_button,
 )
@@ -19,6 +20,36 @@ class PrivateYTMButtonTests(unittest.TestCase):
             "isrc": "CUB123456789",
             "link": "https://www.deezer.com/track/123456",
         }
+
+
+    @patch("scripts.test_rich_message_private_channel.requests.get")
+    def test_retries_deezer_403_using_jsonp_mode(self, get):
+        blocked = Mock(status_code=403)
+        fallback = Mock(
+            status_code=200,
+            text='deezerCallback({"id": 123456, "title": "Tema nuevo"});',
+        )
+        fallback.raise_for_status.return_value = None
+        get.side_effect = [blocked, fallback]
+
+        track = _get_deezer_track("123456")
+
+        self.assertEqual(track["id"], 123456)
+        self.assertEqual(get.call_count, 2)
+        self.assertEqual(
+            get.call_args.kwargs["params"],
+            {"output": "jsonp", "callback": "deezerCallback"},
+        )
+
+    @patch("scripts.test_rich_message_private_channel.requests.get")
+    def test_deezer_403_fails_closed_if_jsonp_is_also_blocked(self, get):
+        blocked = Mock(status_code=403)
+        fallback = Mock(status_code=403)
+        fallback.raise_for_status.side_effect = RuntimeError("403 Forbidden")
+        get.side_effect = [blocked, fallback]
+
+        with self.assertRaisesRegex(RuntimeError, "403 Forbidden"):
+            _get_deezer_track("123456")
 
     @patch("scripts.test_rich_message_private_channel.resolver_enlace_ytmusic")
     def test_returns_only_verified_ytm_link(self, resolver):
