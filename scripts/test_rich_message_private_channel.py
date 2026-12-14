@@ -32,6 +32,19 @@ TELEGRAM_API = "https://api.telegram.org"
 TIMEOUT = 30
 
 
+def _deezer_error(payload: object) -> str | None:
+    """Return a useful provider error without assuming Deezer's error shape."""
+    if not isinstance(payload, dict):
+        return "respuesta JSON inesperada"
+    error = payload.get("error")
+    if not error:
+        return None
+    if isinstance(error, dict):
+        message = error.get("message") or error.get("type") or error.get("code")
+        return str(message or "error de API sin descripción")
+    return str(error)
+
+
 def _decode_deezer_jsonp(body: str, callback: str) -> dict:
     """Decode Deezer's JSONP response without evaluating provider JavaScript."""
     pattern = rf"\s*{re.escape(callback)}\((.*)\)\s*;?\s*"
@@ -42,38 +55,55 @@ def _decode_deezer_jsonp(body: str, callback: str) -> dict:
         payload = json.loads(match.group(1))
     except json.JSONDecodeError as exc:
         raise RuntimeError("Deezer devolvió un JSONP con datos inválidos.") from exc
-    if not isinstance(payload, dict) or payload.get("error"):
-        raise RuntimeError("Deezer no devolvió metadatos válidos para ese ID.")
+    error = _deezer_error(payload)
+    if error:
+        raise RuntimeError(f"Deezer rechazó la consulta JSONP: {error}.")
     return payload
 
 
 def _get_deezer_track(track_id: str) -> dict:
-    """Fetch public track metadata; retry a 403 through Deezer's JSONP mode."""
+    """Fetch track metadata, retrying JSONP for HTTP and API-level errors."""
     url = f"{DEEZER_API}/track/{track_id}"
-    response = requests.get(
-        url,
-        headers={"User-Agent": "Mozilla/5.0 (compatible; CubatonMusicBotTest/1.0)"},
-        timeout=TIMEOUT,
-    )
-    if response.status_code == 403:
-        callback = "deezerCallback"
+    headers = {"User-Agent": "Mozilla/5.0 (compatible; CubatonMusicBotTest/1.0)"}
+    first_error = None
+
+    try:
+        response = requests.get(url, headers=headers, timeout=TIMEOUT)
+        if response.status_code != 403:
+            response.raise_for_status()
+            try:
+                payload = response.json()
+            except ValueError:
+                first_error = "la respuesta principal no contiene JSON válido"
+            else:
+                first_error = _deezer_error(payload)
+                if first_error is None and isinstance(payload, dict) and payload.get("id") is not None:
+                    return payload
+                if first_error is None:
+                    first_error = "la respuesta JSON no contiene metadatos de una canción"
+        else:
+            first_error = "HTTP 403 Forbidden"
+    except requests.RequestException as exc:
+        first_error = f"fallo HTTP en consulta principal: {exc}"
+
+    callback = "deezerCallback"
+    try:
         fallback = requests.get(
             url,
             params={"output": "jsonp", "callback": callback},
             headers={
                 "Accept": "application/javascript, text/javascript, */*;q=0.1",
-                "User-Agent": "Mozilla/5.0 (compatible; CubatonMusicBotTest/1.0)",
+                **headers,
             },
             timeout=TIMEOUT,
         )
         fallback.raise_for_status()
         return _decode_deezer_jsonp(fallback.text, callback)
-
-    response.raise_for_status()
-    payload = response.json()
-    if not isinstance(payload, dict) or payload.get("error"):
-        raise RuntimeError("Deezer no devolvió metadatos válidos para ese ID.")
-    return payload
+    except (requests.RequestException, RuntimeError) as exc:
+        raise RuntimeError(
+            "No se pudieron obtener metadatos de Deezer. "
+            f"Consulta JSON: {first_error}. Consulta JSONP: {exc}"
+        ) from exc
 
 
 def _telegram(token: str, method: str, *, data=None, files=None) -> dict:
