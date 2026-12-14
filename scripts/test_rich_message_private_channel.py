@@ -141,10 +141,11 @@ def build_rich_message(
     if release_date:
         details_block = {
             "type": "table",
-            "is_compact": True,
+            "is_bordered": False,
+            "is_striped": False,
             "cells": [[
-                {"text": duration_text, "align": "left"},
-                {"text": f"📆 {release_date}", "align": "right"},
+                {"text": duration_text, "align": "center", "valign": "middle"},
+                {"text": f"📆 {release_date}", "align": "center", "valign": "middle"},
             ]],
         }
     else:
