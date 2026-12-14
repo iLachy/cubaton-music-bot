@@ -48,6 +48,9 @@ jobs:
       - name: Validate Deezer to YouTube Music resolver
         run: python -m unittest discover -s tests -p 'test_release_link_resolver.py'
 
+      - name: Validate private YTM-only test behavior
+        run: python -m unittest discover -s tests -p 'test_private_rich_message_ytm_button.py'
+
   send-private-test:
     if: ${{ inputs.confirm_send == true }}
     needs: validate
