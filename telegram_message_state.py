@@ -247,6 +247,96 @@ class TelegramMessageState:
         self.data["songs"][song_key]["updated_at"] = _now()
         self._save()
 
+
+    def mark_rich_message_sending(
+        self,
+        song_key: str,
+        *,
+        has_preview: bool,
+    ) -> None:
+        """Marca portada y preview como un único envío Rich Message."""
+        cover = self.get_step(song_key, "cover")
+        preview = self.get_step(song_key, "preview")
+        if cover.get("status") in {"sent", "unknown"}:
+            raise PublicationStateError(
+                f"No se puede iniciar Rich Message: portada en estado {cover.get('status')}."
+            )
+        if has_preview and preview.get("status") in {"sent", "unknown", "not_available"}:
+            raise PublicationStateError(
+                f"No se puede adjuntar preview: estado {preview.get('status')}."
+            )
+        now = _now()
+        cover.update(status="sending", started_at=now, error=None)
+        if has_preview:
+            preview.update(status="sending", started_at=now, error=None)
+        else:
+            preview.update(
+                status="not_available",
+                message_id=None,
+                started_at=None,
+                sent_at=None,
+                error="No se encontró un preview disponible.",
+            )
+        self.data["songs"][song_key]["updated_at"] = now
+        self._save()
+
+    def mark_rich_message_sent(
+        self,
+        song_key: str,
+        message_id: int,
+        *,
+        has_preview: bool,
+    ) -> None:
+        """Registra en una sola escritura que ambos bloques están en el mismo mensaje."""
+        if not isinstance(message_id, int) or message_id <= 0:
+            raise ValueError("message_id debe ser un entero positivo.")
+        now = _now()
+        cover = self.get_step(song_key, "cover")
+        preview = self.get_step(song_key, "preview")
+        cover.update(
+            status="sent", message_id=message_id, sent_at=now, error=None
+        )
+        if has_preview:
+            preview.update(
+                status="sent", message_id=message_id, sent_at=now, error=None
+            )
+        else:
+            preview.update(
+                status="not_available",
+                message_id=None,
+                sent_at=None,
+                error="El Rich Message se publicó sin preview.",
+            )
+        self.data["songs"][song_key]["updated_at"] = now
+        self._save()
+
+    def mark_rich_message_failed(
+        self,
+        song_key: str,
+        error: str,
+        *,
+        has_preview: bool,
+        unknown: bool = False,
+    ) -> None:
+        """Registra el resultado fallido/ambiguo del único envío Rich Message."""
+        status = "unknown" if unknown else "failed"
+        detail = str(error)[:2000]
+        now = _now()
+        cover = self.get_step(song_key, "cover")
+        preview = self.get_step(song_key, "preview")
+        cover.update(status=status, error=detail)
+        if has_preview:
+            preview.update(status=status, error=detail)
+        else:
+            preview.update(
+                status="not_available",
+                message_id=None,
+                sent_at=None,
+                error="No se encontró un preview disponible.",
+            )
+        self.data["songs"][song_key]["updated_at"] = now
+        self._save()
+
     def is_step_complete(self, song_key: str, step_name: str) -> bool:
         status = self.get_step(song_key, step_name)["status"]
         return status == "sent" or (step_name == "preview" and status == "not_available")
