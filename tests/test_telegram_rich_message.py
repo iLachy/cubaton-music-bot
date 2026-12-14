@@ -103,6 +103,7 @@ class RichMessageBuilderTests(unittest.TestCase):
         song["youtube_url"] = "https://example.com/not-a-music-link"
         song["deezer_url"] = None
         song["boton_url"] = None
+        song["id"] = "video:abc123"
         with self.assertRaises(ValueError):
             build_rich_message(song)
 
