@@ -129,7 +129,7 @@ class PrivateYTMButtonTests(unittest.TestCase):
         )
         details = next(block for block in message["blocks"] if block["type"] == "table")
         self.assertEqual(details["cells"][0][0]["text"], [
-            "DURACIÓN\n", {"type": "bold", "text": "1:02:03"}
+            {"type": "superscript", "text": "DURACIÓN"}, "\n⏳️ ", "1:02:03"
         ])
 
     @patch("scripts.test_rich_message_private_channel.resolver_enlace_ytmusic")
