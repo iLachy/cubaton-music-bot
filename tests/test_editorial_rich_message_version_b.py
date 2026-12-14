@@ -1,12 +1,5 @@
 import unittest
-from io import BytesIO
-
-from PIL import Image
-
-from scripts.test_rich_message_private_channel import (
-    _make_compact_cover,
-    build_rich_message,
-)
+from scripts.test_rich_message_private_channel import build_rich_message
 
 
 class EditorialVersionBTests(unittest.TestCase):
@@ -21,14 +14,6 @@ class EditorialVersionBTests(unittest.TestCase):
             },
         }
         self.blocks = build_rich_message(self.track, 30)["blocks"]
-
-    def test_compact_cover_preserves_artwork_and_uses_16_by_15_ratio(self):
-        source = Image.new("RGB", (600, 600), "red")
-        buffer = BytesIO()
-        source.save(buffer, format="JPEG")
-        compact = Image.open(BytesIO(_make_compact_cover(buffer.getvalue())))
-        self.assertEqual(compact.size, (640, 600))
-        self.assertEqual(compact.format, "JPEG")
 
     def test_pullquote_is_first_text_block_after_cover(self):
         self.assertEqual(self.blocks[0]["type"], "photo")
@@ -62,17 +47,20 @@ class EditorialVersionBTests(unittest.TestCase):
         self.assertEqual(self.blocks[6]["type"], "audio")
         self.assertEqual(self.blocks[6]["audio"]["duration"], 30)
         self.assertEqual(self.blocks[6]["audio"]["media"], "attach://audio")
-        self.assertEqual(self.blocks[7], {
-            "type": "paragraph",
-            "text": [{"type": "italic", "text": "Preview oficial"}],
+        self.assertEqual(self.blocks[6]["caption"], {
+            "text": {
+                "type": "subscript",
+                "text": {"type": "superscript", "text": "Preview oficial"},
+            },
         })
+        self.assertEqual(self.blocks[7]["type"], "buttons")
 
     def test_centered_deezer_button_and_channel_footer(self):
-        self.assertEqual(self.blocks[8]["align"], "center")
-        self.assertEqual(self.blocks[8]["buttons"][0]["text"], "Deezer")
-        self.assertEqual(self.blocks[8]["buttons"][0]["style"], "primary")
-        self.assertEqual(self.blocks[9], {"type": "divider"})
-        self.assertEqual(self.blocks[10], {
+        self.assertEqual(self.blocks[7]["align"], "center")
+        self.assertEqual(self.blocks[7]["buttons"][0]["text"], "Deezer")
+        self.assertEqual(self.blocks[7]["buttons"][0]["style"], "primary")
+        self.assertEqual(self.blocks[8], {"type": "divider"})
+        self.assertEqual(self.blocks[9], {
             "type": "footer",
             "text": [{"type": "bold", "text": "@Cubaton_Music"}],
         })
@@ -84,7 +72,7 @@ class EditorialVersionBTests(unittest.TestCase):
             button_provider="youtube_music",
             button_url="https://music.youtube.com/watch?v=example",
         )
-        button = message["blocks"][8]["buttons"][0]
+        button = message["blocks"][7]["buttons"][0]
         self.assertEqual(button["text"], "YouTube Music")
         self.assertEqual(button["style"], "danger")
 
