@@ -32,12 +32,47 @@ TELEGRAM_API = "https://api.telegram.org"
 TIMEOUT = 30
 
 
-def _get_json(url: str, *, params=None) -> dict:
-    response = requests.get(url, params=params, timeout=TIMEOUT)
+def _decode_deezer_jsonp(body: str, callback: str) -> dict:
+    """Decode Deezer's JSONP response without evaluating provider JavaScript."""
+    pattern = rf"\\s*{re.escape(callback)}\\((.*)\\)\\s*;?\\s*"
+    match = re.fullmatch(pattern, body or "", flags=re.DOTALL)
+    if not match:
+        raise RuntimeError("Deezer no devolvió un JSONP válido.")
+    try:
+        payload = json.loads(match.group(1))
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("Deezer devolvió un JSONP con datos inválidos.") from exc
+    if not isinstance(payload, dict) or payload.get("error"):
+        raise RuntimeError("Deezer no devolvió metadatos válidos para ese ID.")
+    return payload
+
+
+def _get_deezer_track(track_id: str) -> dict:
+    """Fetch public track metadata; retry a 403 through Deezer's JSONP mode."""
+    url = f"{DEEZER_API}/track/{track_id}"
+    response = requests.get(
+        url,
+        headers={"User-Agent": "Mozilla/5.0 (compatible; CubatonMusicBotTest/1.0)"},
+        timeout=TIMEOUT,
+    )
+    if response.status_code == 403:
+        callback = "deezerCallback"
+        fallback = requests.get(
+            url,
+            params={"output": "jsonp", "callback": callback},
+            headers={
+                "Accept": "application/javascript, text/javascript, */*;q=0.1",
+                "User-Agent": "Mozilla/5.0 (compatible; CubatonMusicBotTest/1.0)",
+            },
+            timeout=TIMEOUT,
+        )
+        fallback.raise_for_status()
+        return _decode_deezer_jsonp(fallback.text, callback)
+
     response.raise_for_status()
     payload = response.json()
     if not isinstance(payload, dict) or payload.get("error"):
-        raise RuntimeError("El proveedor devolvió datos no válidos.")
+        raise RuntimeError("Deezer no devolvió metadatos válidos para ese ID.")
     return payload
 
 
@@ -179,7 +214,12 @@ def build_rich_message(
             "type": "pullquote",
             "text": ["🎵 ", {"type": "italic", "text": title}],
         },
-        {"type": "paragraph", "text": [{"type": "bold", "text": f"🎤 {artist}"}]},
+        {"type": "divider"},
+        {
+            "type": "heading",
+            "size": 3,
+            "text": [{"type": "bold", "text": f"🎤 {artist}"}],
+        },
     ]
     if album_title:
         blocks.append({
@@ -251,7 +291,7 @@ def main() -> None:
         raise RuntimeError("El ID Deezer debe ser numérico.")
 
     destination = _validate_private_destination(token)
-    track = _get_json(f"{DEEZER_API}/track/{track_id}")
+    track = _get_deezer_track(track_id)
     if str(track.get("id")) != track_id:
         raise RuntimeError("Deezer no devolvió exactamente el ID solicitado.")
     album = track.get("album") or {}
