@@ -43,7 +43,7 @@ class EditorialVersionBTests(unittest.TestCase):
             "cells": [[
                 {
                     "text": [
-                        {"type": "superscript", "text": "DURACIÓN"},
+                        {"type": "superscript", "text": {"type": "subscript", "text": "DURACIÓN"}},
                         "\n⏳️ ",
                         "3:30",
                     ],
@@ -52,7 +52,7 @@ class EditorialVersionBTests(unittest.TestCase):
                 },
                 {
                     "text": [
-                        {"type": "subscript", "text": "LANZAMIENTO"},
+                        {"type": "superscript", "text": {"type": "subscript", "text": "LANZAMIENTO"}},
                         "\n📆 ",
                         "29/5/2026",
                     ],
