@@ -134,6 +134,38 @@ class PrivateYTMButtonTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "No se publicó"):
             resolve_required_youtube_music_button(self.track)
 
+    @patch("scripts.test_rich_message_private_channel.resolver_enlace_ytmusic")
+    def test_reports_candidate_diagnostics_when_ytm_has_no_match(self, resolver):
+        resolver.return_value = {
+            "resolucion_ytmusic": "sin_coincidencia",
+            "diagnostico_ytmusic": {
+                "titulo_buscado": "Tema nuevo",
+                "artistas_buscados": ["Artista Uno", "Artista Dos"],
+                "isrc": "CUB123456789",
+                "duracion_segundos": 210,
+                "umbral": 0.70,
+                "mejor_puntuacion": 0.61,
+                "candidatos": [{
+                    "titulo": "Tema Nuevo (Live)",
+                    "artistas": ["Artista Uno"],
+                    "duracion_segundos": 245,
+                    "score": 0.61,
+                    "title_score": 0.80,
+                    "artist_score": 0.50,
+                    "duration_score": 0.0,
+                    "disponible": True,
+                    "version_compatible": True,
+                }],
+            },
+        }
+        with self.assertRaises(RuntimeError) as raised:
+            resolve_required_youtube_music_button(self.track)
+        message = str(raised.exception)
+        self.assertIn("CUB123456789", message)
+        self.assertIn("Tema Nuevo (Live)", message)
+        self.assertIn("score=0.61", message)
+        self.assertIn("umbral: 0.7", message)
+
 
 if __name__ == "__main__":
     unittest.main()
