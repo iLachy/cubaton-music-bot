@@ -11,6 +11,8 @@ import os
 import re
 from datetime import datetime
 from io import BytesIO
+
+from PIL import Image, ImageFilter
 from urllib.parse import urlparse
 
 import requests
@@ -99,13 +101,28 @@ def _format_date(value: str) -> str:
         return ""
 
 
+def _make_compact_cover(image_bytes: bytes) -> bytes:
+    """Keep the full square artwork while making the displayed cover slightly wider."""
+    with Image.open(BytesIO(image_bytes)) as source:
+        artwork = source.convert("RGB")
+    width, height = artwork.size
+    target_width = max(width, round(height * 16 / 15))
+    background = artwork.resize((target_width, height), Image.Resampling.LANCZOS).filter(
+        ImageFilter.GaussianBlur(radius=max(8, round(height * 0.025)))
+    )
+    background.paste(artwork, ((target_width - width) // 2, 0))
+    output = BytesIO()
+    background.save(output, format="JPEG", quality=92, optimize=True)
+    return output.getvalue()
+
+
 def build_rich_message(
     track: dict,
     audio_duration: int,
     button_provider: str = "deezer",
     button_url: str | None = None,
 ) -> dict:
-    """Compose Version A: editorial hierarchy, native audio and centered platform button."""
+    """Compose Version B: compact cover, pull quote, editorial metadata and native audio."""
     title = str(track.get("title") or "").strip()
     artist = str((track.get("artist") or {}).get("name") or "").strip()
     album = track.get("album") or {}
@@ -125,11 +142,17 @@ def build_rich_message(
 
     blocks = [
         {"type": "photo", "photo": {"type": "photo", "media": "attach://cover"}},
-        {"type": "paragraph", "text": f"🎤 {artist}"},
-        {"type": "paragraph", "text": ["> 🎵 ", {"type": "bold", "text": title}]},
+        {
+            "type": "pullquote",
+            "text": ["🎵 ", {"type": "italic", "text": title}],
+        },
+        {"type": "paragraph", "text": [{"type": "bold", "text": f"🎤 {artist}"}]},
     ]
     if album_title:
-        blocks.append({"type": "paragraph", "text": ["📀 ", {"type": "italic", "text": album_title}]})
+        blocks.append({
+            "type": "paragraph",
+            "text": ["💿 ", {"type": "italic", "text": album_title}],
+        })
 
     duration_text = f"⏳ {audio_duration // 60}:{audio_duration % 60:02d}"
     if release_date:
@@ -162,6 +185,7 @@ def build_rich_message(
                 "duration": audio_duration,
             },
         },
+        {"type": "paragraph", "text": [{"type": "italic", "text": "Preview oficial"}]},
         {
             "type": "buttons",
             "align": "center",
@@ -172,7 +196,6 @@ def build_rich_message(
             }],
         },
         {"type": "divider"},
-        {"type": "paragraph", "text": "\u00a0"},
         {"type": "footer", "text": [{"type": "bold", "text": "@Cubaton_Music"}]},
     ])
     return {"blocks": blocks}
@@ -197,6 +220,7 @@ def main() -> None:
         raise RuntimeError("El lanzamiento no ofrece portada y preview de audio.")
 
     cover_bytes, _ = _download_asset(cover_url, "portada")
+    cover_bytes = _make_compact_cover(cover_bytes)
     audio_bytes, _ = _download_asset(preview_url, "audio")
     from mutagen.mp3 import MP3
 
