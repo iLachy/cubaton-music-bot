@@ -224,7 +224,7 @@ def build_rich_message(
     if album_title:
         blocks.append({
             "type": "paragraph",
-            "text": ["💿 ", {"type": "italic", "text": album_title}],
+            "text": f"💿 {album_title}",
         })
 
     # The editorial table shows the full song duration from Deezer. The
