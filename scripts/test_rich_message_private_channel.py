@@ -296,7 +296,7 @@ def build_rich_message(
 
     # The editorial table shows the full song duration from Deezer. The
     # native Telegram audio block below represents only the ~30s preview.
-    duration_text = f"⏳ {_format_duration(track_duration)}"
+    duration_text = f"⏳️ {_format_duration(track_duration)}"
     if release_date:
         details_block = {
             "type": "table",
@@ -304,12 +304,20 @@ def build_rich_message(
             "is_striped": False,
             "cells": [[
                 {
-                    "text": ["DURACIÓN\n", {"type": "bold", "text": _format_duration(track_duration)}],
+                    "text": [
+                        {"type": "superscript", "text": "DURACIÓN"},
+                        "\n⏳️ ",
+                        _format_duration(track_duration),
+                    ],
                     "align": "center",
                     "valign": "middle",
                 },
                 {
-                    "text": ["LANZAMIENTO\n", {"type": "bold", "text": release_date}],
+                    "text": [
+                        {"type": "subscript", "text": "LANZAMIENTO"},
+                        "\n📆 ",
+                        release_date,
+                    ],
                     "align": "center",
                     "valign": "middle",
                 },
