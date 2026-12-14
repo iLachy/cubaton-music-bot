@@ -206,10 +206,47 @@ def resolve_required_youtube_music_button(track: dict) -> tuple[str, float]:
     resolved = resolver_enlace_ytmusic(deezer_track)
     if resolved.get("resolucion_ytmusic") != "coincidencia" or not resolved.get("youtube_url"):
         status = str(resolved.get("resolucion_ytmusic") or "sin_estado")
-        raise RuntimeError(
-            "No se publicó: YouTube Music no devolvió una coincidencia fiable "
-            f"(estado: {status}). No se usará un botón Deezer en esta prueba."
-        )
+        diagnostic = resolved.get("diagnostico_ytmusic") or {}
+        lines = [
+            "No se publicó: YouTube Music no devolvió una coincidencia fiable.",
+            f"Estado: {status}.",
+            f"Deezer: {deezer_track['titulo']} — {', '.join(artists)}.",
+            f"ISRC: {deezer_track.get('isrc') or 'no disponible'}; "
+            f"duración: {deezer_track.get('duracion_segundos') or 'no disponible'} s.",
+            "No se usará un botón Deezer en esta prueba.",
+        ]
+        if diagnostic:
+            lines.append("Diagnóstico YTM:")
+            lines.append(
+                "  Búsqueda: "
+                f"{diagnostic.get('titulo_buscado') or deezer_track['titulo']} — "
+                f"{', '.join(diagnostic.get('artistas_buscados') or artists)}."
+            )
+            lines.append(
+                f"  Mejor puntuación: {diagnostic.get('mejor_puntuacion')}; "
+                f"umbral: {diagnostic.get('umbral') or 'no informado'}."
+            )
+            if diagnostic.get("version_reason"):
+                lines.append(f"  Versiones: {diagnostic['version_reason']}")
+            for index, candidate in enumerate(diagnostic.get("candidatos") or [], start=1):
+                lines.append(
+                    f"  Candidato {index}: {candidate.get('titulo') or '(sin título)'} — "
+                    f"{', '.join(candidate.get('artistas') or []) or '(sin artistas)'}; "
+                    f"duración={candidate.get('duracion_segundos')}; "
+                    f"score={candidate.get('score')}; "
+                    f"título={candidate.get('title_score')}; "
+                    f"artista={candidate.get('artist_score')}; "
+                    f"duración_score={candidate.get('duration_score')}; "
+                    f"disponible={candidate.get('disponible')}; "
+                    f"versión_compatible={candidate.get('version_compatible')}."
+                )
+            for error in diagnostic.get("errores_busqueda") or []:
+                if isinstance(error, dict):
+                    lines.append(
+                        f"  Error de búsqueda [{error.get('query', 'consulta')}]: "
+                        f"{error.get('error', 'error sin detalle')}"
+                    )
+        raise RuntimeError("\\n".join(lines))
     return str(resolved["youtube_url"]), float(resolved.get("puntuacion_ytmusic") or 0.0)
 
 
