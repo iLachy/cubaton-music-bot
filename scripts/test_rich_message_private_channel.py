@@ -34,7 +34,7 @@ TIMEOUT = 30
 
 def _decode_deezer_jsonp(body: str, callback: str) -> dict:
     """Decode Deezer's JSONP response without evaluating provider JavaScript."""
-    pattern = rf"\\s*{re.escape(callback)}\\((.*)\\)\\s*;?\\s*"
+    pattern = rf"\s*{re.escape(callback)}\((.*)\)\s*;?\s*"
     match = re.fullmatch(pattern, body or "", flags=re.DOTALL)
     if not match:
         raise RuntimeError("Deezer no devolvió un JSONP válido.")
