@@ -303,6 +303,64 @@ class DeezerExclusiveDetectorTests(unittest.TestCase):
         self.assertEqual(cache.hits, 0)
         self.assertEqual(len(cache), 0)
 
+    def test_shared_cache_rechecks_track_contributors_for_each_monitored_artist(self):
+        from unittest.mock import Mock
+
+        album_detail = {
+            "id": 900,
+            "title": "EP colaborativo",
+            "record_type": "ep",
+            "release_date": "2026-12-01",
+            "tracks": {"data": [{
+                "id": 901,
+                "title": "Colaboración",
+                "artist": {"id": 123, "name": "Artista Uno"},
+                "duration": 180,
+                "link": "https://www.deezer.com/track/901",
+            }]},
+        }
+        track_detail = {
+            "id": 901,
+            "title": "Colaboración",
+            "contributors": [
+                {"id": 123, "name": "Artista Uno", "role": "Main"},
+                {"id": 456, "name": "Artista Dos", "role": "Main"},
+            ],
+            "duration": 180,
+            "link": "https://www.deezer.com/track/901",
+        }
+        album_response = Mock(status_code=200)
+        album_response.json.return_value = album_detail
+        track_response = Mock(status_code=200)
+        track_response.json.return_value = track_detail
+        cache = bot.DeezerResponseCache()
+
+        with (
+            patch.object(
+                bot.requests, "get",
+                side_effect=[album_response, track_response],
+            ) as request,
+            patch.object(bot.time, "sleep"),
+        ):
+            first = bot._canciones_de_album_deezer(
+                "Artista Uno", "123", "900",
+                {"id": 900, "release_date": "2026-12-01"},
+                set(), api_cache=cache,
+            )
+            second = bot._canciones_de_album_deezer(
+                "Artista Dos", "456", "900",
+                {"id": 900, "release_date": "2026-12-01"},
+                set(), api_cache=cache,
+            )
+
+        self.assertEqual(len(first), 1)
+        self.assertEqual(len(second), 1)
+        self.assertEqual(first[0]["artista_monitorizado"], "Artista Uno")
+        self.assertEqual(second[0]["artista_monitorizado"], "Artista Dos")
+        self.assertEqual(first[0]["id"], second[0]["id"])
+        self.assertEqual(request.call_count, 2)
+        self.assertEqual(cache.hits, 2)
+
 
 if __name__ == "__main__":
     unittest.main()
