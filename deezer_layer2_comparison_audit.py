@@ -108,7 +108,9 @@ def _medir_discoverer(discoverer: Callable, *args, **kwargs):
         started = perf_counter()
         failed = False
         try:
-            return original_get(url, *request_args, **request_kwargs)
+            response = original_get(url, *request_args, **request_kwargs)
+            failed = int(getattr(response, "status_code", 200)) >= 400
+            return response
         except Exception:
             failed = True
             raise
