@@ -191,6 +191,9 @@ def ejecutar_auditoria(
             "global_pending_review": len(global_result.get("pending") or []),
             "global_excluded": len(global_result.get("excluded") or []),
             "global_errors": len(global_result.get("errors") or []),
+            "global_search_queries": (global_result.get("stats") or {}).get("search_queries", 0),
+            "global_search_pages_fetched": (global_result.get("stats") or {}).get("search_pages_fetched", 0),
+            "global_saturated_queries": (global_result.get("stats") or {}).get("saturated_queries", 0),
             "legacy_artists_with_errors": sum(
                 item["status"] == "error" for item in legacy_status.values()
             ),
@@ -201,6 +204,7 @@ def ejecutar_auditoria(
         "global_excluded": global_result.get("excluded") or [],
         "global_errors": global_result.get("errors") or [],
         "global_stats": global_result.get("stats") or {},
+        "global_query_diagnostics": global_result.get("query_diagnostics") or [],
         "guarantees": {
             "telegram_contacted": False,
             "publication_functions_called": False,
@@ -242,6 +246,9 @@ def main() -> int:
     print(f"Solo perfiles: {summary['profile_only']}")
     print(f"Pendientes de revisión: {summary['global_pending_review']}")
     print(f"Errores globales: {summary['global_errors']}")
+    print(f"Consultas globales: {summary['global_search_queries']}")
+    print(f"Páginas consultadas: {summary['global_search_pages_fetched']}")
+    print(f"Consultas truncadas por límite: {summary['global_saturated_queries']}")
     print(f"Informe: {output}")
     print("Telegram no contactado; estado persistente no leído ni modificado.")
     return 1 if summary["global_errors"] or summary["legacy_artists_with_errors"] else 0
