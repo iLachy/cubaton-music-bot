@@ -12,6 +12,7 @@ La fecha válida procede exclusivamente de Deezer.
 from __future__ import annotations
 
 import re
+import time
 import unicodedata
 from typing import Any, Callable
 
@@ -61,14 +62,30 @@ def variantes_busqueda(nombre: str) -> list[str]:
 
 def _api_get(endpoint: str, params: dict | None = None) -> dict:
     """Consulta Deezer y convierte errores de API/transporte en excepciones."""
-    respuesta = requests.get(
-        f"{DEEZER_API}{endpoint}",
-        params=params,
-        timeout=TIMEOUT,
-        headers={"User-Agent": "CubatonMusicBot/Layer2"},
-    )
-    respuesta.raise_for_status()
-    datos = respuesta.json()
+    ultimo_error = None
+    for intento in range(4):
+        time.sleep(0.2)
+        try:
+            respuesta = requests.get(
+                f"{DEEZER_API}{endpoint}",
+                params=params,
+                timeout=TIMEOUT,
+                headers={"User-Agent": "CubatonMusicBot/Layer2"},
+            )
+            if respuesta.status_code == 429 or respuesta.status_code >= 500:
+                raise requests.HTTPError(
+                    f"HTTP {respuesta.status_code} en {endpoint}"
+                )
+            respuesta.raise_for_status()
+            datos = respuesta.json()
+            break
+        except (requests.RequestException, ValueError) as error:
+            ultimo_error = error
+            if intento == 3:
+                raise
+            time.sleep(float(intento + 1))
+    else:
+        raise RuntimeError(f"No se pudo consultar Deezer: {ultimo_error}")
     if not isinstance(datos, dict):
         raise ValueError(f"Respuesta Deezer inválida en {endpoint}")
     if datos.get("error"):
@@ -230,11 +247,10 @@ def buscar_lanzamientos_globales(
     excluded = []
     errors = []
     seen_track_ids = set()
-    accepted_track_ids = set()
-    seen_isrcs = {}
 
     for artist in artistas:
         seen_artist_track_ids = set()
+        seen_isrcs = {}
         name = str(artist.get("nombre") or "").strip()
         if not name:
             continue
@@ -288,14 +304,6 @@ def buscar_lanzamientos_globales(
                 if not candidate:
                     continue
 
-                if result_id in accepted_track_ids:
-                    excluded.append({
-                        "artista": name,
-                        "deezer_track_id": result_id,
-                        "motivo": "duplicate_deezer_track_id",
-                    })
-                    continue
-                accepted_track_ids.add(result_id)
                 isrc = str(candidate.get("isrc") or "").strip().upper()
                 if isrc and isrc in seen_isrcs:
                     excluded.append({
