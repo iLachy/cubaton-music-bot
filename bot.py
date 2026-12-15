@@ -2328,8 +2328,29 @@ def crear_linea_base():
 # PROGRAMA PRINCIPAL
 # ============================================================
 
-def _deezer_get(ruta, params=None):
-    """GET a la API pública de Deezer. Devuelve el JSON o None si falla."""
+class DeezerResponseCache(dict):
+    """Caché efímera por ejecución para detalles inmutables de Deezer."""
+
+    def __init__(self):
+        super().__init__()
+        self.hits = 0
+
+
+def _deezer_get(ruta, params=None, cache=None):
+    """GET a Deezer; cachea solo detalles exitosos de álbumes y pistas."""
+    cacheable = bool(
+        cache is not None
+        and re.fullmatch(r"/(?:album|track)/\d+", str(ruta))
+    )
+    cache_key = (
+        str(ruta),
+        tuple(sorted((str(key), str(value)) for key, value in (params or {}).items())),
+    )
+    if cacheable and cache_key in cache:
+        if hasattr(cache, "hits"):
+            cache.hits += 1
+        return cache[cache_key]
+
     for intento in range(2):
         try:
             time.sleep(0.2)
@@ -2367,12 +2388,14 @@ def _deezer_get(ruta, params=None):
             )
             return None
 
+        if cacheable and isinstance(datos, dict):
+            cache[cache_key] = datos
         return datos
 
     return None
 
 
-def _albumes_deezer(deezer_id):
+def _albumes_deezer(deezer_id, api_cache=None):
     """Lista los lanzamientos de un artista (hasta 300). None si falla."""
     albumes = []
     indice = 0
@@ -2380,6 +2403,7 @@ def _albumes_deezer(deezer_id):
         datos = _deezer_get(
             f"/artist/{deezer_id}/albums",
             {"limit": 100, "index": indice},
+            cache=api_cache,
         )
         if not isinstance(datos, dict):
             return None
@@ -2397,6 +2421,7 @@ def _canciones_de_album_deezer(
     resumen,
     canciones_publicadas,
     incluir_publicadas=False,
+    api_cache=None,
 ):
     """
     Convierte un álbum/EP/single de Deezer en canciones publicables.
@@ -2404,7 +2429,7 @@ def _canciones_de_album_deezer(
     Cuando incluir_publicadas=True, también devuelve IDs históricos para que
     el primer registro del perfil siga siendo la autoridad al deduplicar títulos.
     """
-    detalle = _deezer_get(f"/album/{album_id}")
+    detalle = _deezer_get(f"/album/{album_id}", cache=api_cache)
     if not isinstance(detalle, dict):
         return None
 
@@ -2438,7 +2463,7 @@ def _canciones_de_album_deezer(
         if cancion_id in canciones_publicadas and not incluir_publicadas:
             continue
 
-        detalle_pista = _deezer_get(f"/track/{track_id}")
+        detalle_pista = _deezer_get(f"/track/{track_id}", cache=api_cache)
         if not isinstance(detalle_pista, dict):
             return None
 
@@ -2556,6 +2581,7 @@ def buscar_lanzamientos_deezer(
     canciones_publicadas,
     crear_base=False,
     albumes_procesados=None,
+    api_cache=None,
 ):
     """
     Detecta exclusivamente pistas del año UTC vigente desde Deezer.
@@ -2570,7 +2596,7 @@ def buscar_lanzamientos_deezer(
         return []
 
     nombre = artista["nombre"]
-    albumes = _albumes_deezer(deezer_id)
+    albumes = _albumes_deezer(deezer_id, api_cache=api_cache) if api_cache is not None else _albumes_deezer(deezer_id)
     if albumes is None:
         print(f"  Deezer: no se pudo leer el catálogo de {nombre}; se reintentará.")
         return []
@@ -2611,6 +2637,7 @@ def buscar_lanzamientos_deezer(
             album,
             canciones_publicadas,
             incluir_publicadas=True,
+            api_cache=api_cache,
         )
         if canciones_album is None:
             continue
@@ -2767,6 +2794,9 @@ def main():
     tamano_albumes_inicial = len(albumes_procesados)
 
     nuevas_canciones = []
+    # Cache efímera compartida: evita repetir detalles de álbum/pista cuando
+    # Deezer incluye la misma colaboración en varios perfiles monitorizados.
+    deezer_api_cache = DeezerResponseCache()
 
     detectadas_en_esta_ejecucion = (
         set()
@@ -2790,6 +2820,7 @@ def main():
                 artista,
                 canciones_publicadas,
                 albumes_procesados=albumes_procesados,
+                api_cache=deezer_api_cache,
             )
         else:
             print(
