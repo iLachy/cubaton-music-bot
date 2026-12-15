@@ -163,8 +163,11 @@ def _nombre_aparece_en_creditos(nombre: str, creditos: list[dict]) -> bool:
     objetivo = normalizar_nombre(nombre)
     if not objetivo:
         return False
-    conectores = {"y", "and"}
-    tokens_objetivo = [token for token in objetivo.split() if token not in conectores]
+    conectores = {"y", "and", "el", "la", "los", "las", "de", "del", "the", "un", "una"}
+    tokens_objetivo = [
+        token for token in objetivo.split()
+        if token not in conectores and len(token) > 2
+    ]
     tokens_creditos = {
         token
         for item in creditos
