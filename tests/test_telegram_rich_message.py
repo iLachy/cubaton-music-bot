@@ -39,7 +39,7 @@ class RichMessageBuilderTests(unittest.TestCase):
         self.assertEqual(blocks[3], {
             "type": "heading",
             "size": 3,
-            "text": [{"type": "bold", "text": "🎤 Artista A, Artista B"}],
+            "text": "🎤 Artista A, Artista B",
         })
         self.assertEqual(blocks[4]["text"], [
             "📀 ", {"type": "italic", "text": "EP de prueba"}
@@ -61,14 +61,14 @@ class RichMessageBuilderTests(unittest.TestCase):
         self.assertEqual(len(button_blocks), 2)
         self.assertEqual(button_blocks[0]["align"], "center")
         self.assertEqual(button_blocks[0]["buttons"], [
-            {"text": "Deezer ↗", "style": "primary", "url": "https://www.deezer.com/track/123456"},
-            {"text": "YouTube Music ↗", "style": "danger", "url": "https://music.youtube.com/watch?v=abc123"},
-            {"text": "Spotify ↗", "style": "success", "url": "https://open.spotify.com/track/spotify123"},
+            {"text": "Deezer", "style": "primary", "url": "https://www.deezer.com/track/123456"},
+            {"text": "YouTube Music", "style": "danger", "url": "https://music.youtube.com/watch?v=abc123"},
+            {"text": "Spotify", "style": "success", "url": "https://open.spotify.com/track/spotify123"},
         ])
         self.assertEqual(button_blocks[1], {
             "type": "buttons",
             "align": "center",
-            "buttons": [{"text": "Cubaton Music ↗", "url": CHANNEL_URL}],
+            "buttons": [{"text": "Cubaton Music", "url": CHANNEL_URL}],
         })
         self.assertEqual(blocks[-2], {"type": "divider"})
 
