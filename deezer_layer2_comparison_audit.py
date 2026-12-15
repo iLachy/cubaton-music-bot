@@ -197,6 +197,7 @@ def ejecutar_auditoria(
 
     legacy_songs: list[dict[str, Any]] = []
     legacy_status: dict[str, dict[str, Any]] = {}
+    legacy_api_cache = bot.DeezerResponseCache()
     legacy_metrics = {
         "elapsed_seconds": 0.0,
         "api_requests": 0,
@@ -210,7 +211,10 @@ def ejecutar_auditoria(
         try:
             with contextlib.redirect_stdout(captured):
                 songs, artist_metrics = _medir_discoverer(
-                    legacy_discoverer, artist, set()
+                    legacy_discoverer, artist, set(),
+                    **({"api_cache": legacy_api_cache}
+                       if legacy_discoverer is bot.buscar_lanzamientos_deezer
+                       else {})
                 )
             songs = list(songs or [])
             legacy_songs.extend(songs)
@@ -310,7 +314,11 @@ def ejecutar_auditoria(
         "global_query_diagnostics": global_result.get("query_diagnostics") or [],
         "performance": {
             "measurement": "wall-clock duration and HTTP requests observed during each detector; retries count as separate requests",
-            "album_id_discovery": _serializar_metricas(legacy_metrics),
+            "album_id_discovery": {
+                **_serializar_metricas(legacy_metrics),
+                "response_cache_entries": len(legacy_api_cache),
+                "response_cache_hits": legacy_api_cache.hits,
+            },
             "global_track_search": global_metrics,
         },
         "guarantees": {
