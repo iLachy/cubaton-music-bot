@@ -66,7 +66,7 @@ def _platform_buttons(cancion: dict) -> list[dict]:
         if match:
             deezer_url = f"https://www.deezer.com/track/{match.group(1)}"
     if deezer_url:
-        buttons.append({"text": "Deezer ↗", "style": "primary", "url": deezer_url})
+        buttons.append({"text": "Deezer", "style": "primary", "url": deezer_url})
 
     ytm_candidates = (cancion.get("youtube_url"), cancion.get("boton_url"))
     for candidate in ytm_candidates:
@@ -78,7 +78,7 @@ def _platform_buttons(cancion: dict) -> list[dict]:
             and parsed.hostname in {"music.youtube.com", "youtube.com", "www.youtube.com"}
             and parsed.query
         ):
-            buttons.append({"text": "YouTube Music ↗", "style": "danger", "url": url})
+            buttons.append({"text": "YouTube Music", "style": "danger", "url": url})
             break
 
     spotify_candidates = (cancion.get("spotify_url"), cancion.get("spotify_track_url"))
@@ -86,7 +86,7 @@ def _platform_buttons(cancion: dict) -> list[dict]:
         url = _https_url(candidate, {"open.spotify.com"})
         parsed = urlparse(url) if url else None
         if url and re.fullmatch(r"/(?:intl-[a-z]{2}/)?track/[A-Za-z0-9]+/?", parsed.path):
-            buttons.append({"text": "Spotify ↗", "style": "success", "url": url})
+            buttons.append({"text": "Spotify", "style": "success", "url": url})
             break
 
     return buttons
@@ -107,7 +107,7 @@ def build_rich_message(cancion: dict, preview: dict | None = None) -> dict:
         {"type": "photo", "photo": {"type": "photo", "media": "attach://cover"}},
         {"type": "pullquote", "text": ["🎵 ", {"type": "italic", "text": title}]},
         {"type": "divider"},
-        {"type": "heading", "size": 3, "text": [{"type": "bold", "text": f"🎤 {artists}"}]},
+        {"type": "heading", "size": 3, "text": f"🎤 {artists}"},
         {"type": "paragraph", "text": ["📀 ", {"type": "italic", "text": album}]},
     ]
 
@@ -172,7 +172,7 @@ def build_rich_message(cancion: dict, preview: dict | None = None) -> dict:
         {
             "type": "buttons",
             "align": "center",
-            "buttons": [{"text": "Cubaton Music ↗", "url": CHANNEL_URL}],
+            "buttons": [{"text": "Cubaton Music", "url": CHANNEL_URL}],
         },
     ])
     return {"blocks": blocks}
