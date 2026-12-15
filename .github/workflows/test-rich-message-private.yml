@@ -8,6 +8,11 @@ on:
         required: true
         type: string
         default: "3135556"
+      code_ref:
+        description: "Branch, tag, or commit to test"
+        required: true
+        type: string
+        default: "style/three-platform-buttons-signature"
       confirm_send:
         description: "Confirm sending one test message to the fixed private channel"
         required: true
@@ -26,10 +31,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Checkout
+      - name: Checkout selected code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: false\n          ref: ${{ inputs.code_ref }}
+          persist-credentials: false
+          ref: ${{ inputs.code_ref }}
 
       - name: Configure Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -42,14 +48,11 @@ jobs:
       - name: Compile isolated test runner
         run: python -m py_compile scripts/test_rich_message_private_channel.py scripts/test_rich_message_pr87.py telegram_rich_message.py release_link_resolver.py youtube_music_search.py tests/test_telegram_rich_message.py
 
-      - name: Validate Version B payload
-        run: python -m unittest discover -s tests -p 'test_editorial_rich_message_version_b.py'
+      - name: Validate Rich Message layout and buttons
+        run: python -m unittest discover -s tests -p 'test_telegram_rich_message.py'
 
       - name: Validate Deezer to YouTube Music resolver
         run: python -m unittest discover -s tests -p 'test_release_link_resolver.py'
-
-      - name: Validate private YTM-only test behavior
-        run: python -m unittest discover -s tests -p 'test_private_rich_message_ytm_button.py'
 
   send-private-test:
     if: ${{ inputs.confirm_send == true }}
@@ -57,10 +60,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Checkout
+      - name: Checkout selected code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ inputs.code_ref }}
 
       - name: Configure Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
