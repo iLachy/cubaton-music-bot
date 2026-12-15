@@ -11,6 +11,9 @@ from urllib.parse import urlparse
 import requests
 
 
+CHANNEL_URL = "https://t.me/Cubaton_Music"
+
+
 def _format_duration(value: object) -> str:
     if isinstance(value, bool):
         raise ValueError("La duración del lanzamiento no es válida.")
@@ -47,30 +50,50 @@ def _https_url(value: object, hosts: set[str]) -> str | None:
     return value.strip()
 
 
-def _button(cancion: dict) -> tuple[str, str, str]:
-    """YouTube Music es preferido; Deezer solo se usa como respaldo."""
+def _platform_buttons(cancion: dict) -> list[dict]:
+    """Devuelve solo enlaces directos válidos, en el orden editorial acordado."""
+    buttons = []
+
+    deezer_candidates = (cancion.get("deezer_url"), cancion.get("boton_url"))
+    deezer_url = None
+    for candidate in deezer_candidates:
+        url = _https_url(candidate, {"deezer.com"})
+        if url and re.fullmatch(r"/(?:track|album)/\d+", urlparse(url).path):
+            deezer_url = url
+            break
+    if not deezer_url:
+        match = re.fullmatch(r"deezer:(\d+)", str(cancion.get("id") or ""))
+        if match:
+            deezer_url = f"https://www.deezer.com/track/{match.group(1)}"
+    if deezer_url:
+        buttons.append({"text": "Deezer ↗", "style": "primary", "url": deezer_url})
+
     ytm_candidates = (cancion.get("youtube_url"), cancion.get("boton_url"))
     for candidate in ytm_candidates:
         url = _https_url(candidate, {"music.youtube.com", "youtube.com"})
-        if url and urlparse(url).path == "/watch" and urlparse(url).hostname in {
-            "music.youtube.com", "youtube.com", "www.youtube.com"
-        } and urlparse(url).query:
-            return "YouTube Music", "danger", url
+        parsed = urlparse(url) if url else None
+        if (
+            url
+            and parsed.path == "/watch"
+            and parsed.hostname in {"music.youtube.com", "youtube.com", "www.youtube.com"}
+            and parsed.query
+        ):
+            buttons.append({"text": "YouTube Music ↗", "style": "danger", "url": url})
+            break
 
-    deezer_candidates = (cancion.get("deezer_url"), cancion.get("boton_url"))
-    for candidate in deezer_candidates:
-        url = _https_url(candidate, {"deezer.com"})
-        if url and re.search(r"/(?:track|album)/\d+", urlparse(url).path):
-            return "Deezer", "primary", url
+    spotify_candidates = (cancion.get("spotify_url"), cancion.get("spotify_track_url"))
+    for candidate in spotify_candidates:
+        url = _https_url(candidate, {"open.spotify.com"})
+        parsed = urlparse(url) if url else None
+        if url and re.fullmatch(r"/(?:intl-[a-z]{2}/)?track/[A-Za-z0-9]+/?", parsed.path):
+            buttons.append({"text": "Spotify ↗", "style": "success", "url": url})
+            break
 
-    match = re.fullmatch(r"deezer:(\d+)", str(cancion.get("id") or ""))
-    if match:
-        return "Deezer", "primary", f"https://www.deezer.com/track/{match.group(1)}"
-    raise ValueError("No existe un enlace válido de YouTube Music ni Deezer.")
+    return buttons
 
 
 def build_rich_message(cancion: dict, preview: dict | None = None) -> dict:
-    """Construye el diseño B; omite el bloque de audio cuando no hay preview."""
+    """Construye el diseño B actualizado; omite previews y plataformas no disponibles."""
     title = str(cancion.get("titulo") or "").strip()
     artists = str(cancion.get("artistas") or "").strip()
     album = str(cancion.get("nombre_publicacion") or "").strip()
@@ -79,12 +102,12 @@ def build_rich_message(cancion: dict, preview: dict | None = None) -> dict:
 
     duration = _format_duration(cancion.get("duracion_segundos"))
     release_date = _format_date(cancion.get("fecha_lanzamiento_deezer"))
-    button_label, button_style, button_url = _button(cancion)
 
     blocks = [
         {"type": "photo", "photo": {"type": "photo", "media": "attach://cover"}},
         {"type": "pullquote", "text": ["🎵 ", {"type": "italic", "text": title}]},
-        {"type": "paragraph", "text": [{"type": "bold", "text": f"🎤 {artists}"}]},
+        {"type": "divider"},
+        {"type": "heading", "size": 3, "text": [{"type": "bold", "text": f"🎤 {artists}"}]},
         {"type": "paragraph", "text": ["📀 ", {"type": "italic", "text": album}]},
     ]
 
@@ -97,7 +120,7 @@ def build_rich_message(cancion: dict, preview: dict | None = None) -> dict:
                 {
                     "text": [
                         {"type": "superscript", "text": {"type": "subscript", "text": "DURACIÓN"}},
-                        "\n⏳️ ",
+                        "\\n⏳️ ",
                         duration,
                     ],
                     "align": "center",
@@ -106,7 +129,7 @@ def build_rich_message(cancion: dict, preview: dict | None = None) -> dict:
                 {
                     "text": [
                         {"type": "superscript", "text": {"type": "subscript", "text": "LANZAMIENTO"}},
-                        "\n📆 ",
+                        "\\n📆 ",
                         release_date,
                     ],
                     "align": "center",
@@ -117,38 +140,40 @@ def build_rich_message(cancion: dict, preview: dict | None = None) -> dict:
     else:
         blocks.append({"type": "paragraph", "text": f"⏳ {duration}"})
 
+    blocks.append({"type": "divider"})
+
     if preview is not None:
         audio_bytes = preview.get("bytes")
         if not isinstance(audio_bytes, bytes) or not audio_bytes:
             raise ValueError("El preview no contiene bytes de audio válidos.")
-        blocks.extend([
-            {"type": "divider"},
-            {
+        blocks.append({
+            "type": "audio",
+            "audio": {
                 "type": "audio",
-                "audio": {
-                    "type": "audio",
-                    "media": "attach://audio",
-                    "title": title,
-                    "performer": artists,
-                    "duration": 30,
-                },
-                "caption": {
-                    "text": {
-                        "type": "subscript",
-                        "text": {"type": "superscript", "text": "Preview oficial"},
-                    },
+                "media": "attach://audio",
+                "title": title,
+                "performer": artists,
+                "duration": 30,
+            },
+            "caption": {
+                "text": {
+                    "type": "subscript",
+                    "text": {"type": "superscript", "text": "Preview oficial"},
                 },
             },
-        ])
+        })
+
+    platform_buttons = _platform_buttons(cancion)
+    if platform_buttons:
+        blocks.append({"type": "buttons", "align": "center", "buttons": platform_buttons})
 
     blocks.extend([
+        {"type": "divider"},
         {
             "type": "buttons",
             "align": "center",
-            "buttons": [{"text": button_label, "style": button_style, "url": button_url}],
+            "buttons": [{"text": "Cubaton Music ↗", "url": CHANNEL_URL}],
         },
-        {"type": "divider"},
-        {"type": "footer", "text": [{"type": "bold", "text": "@Cubaton_Music"}]},
     ])
     return {"blocks": blocks}
 
@@ -186,8 +211,6 @@ def send_rich_message(
     publication_state.mark_rich_message_sending(song_key, has_preview=has_preview)
 
     def build_files():
-        # Crear streams nuevos en cada intento: requests consume los BytesIO
-        # durante el multipart y un reintento 429 no puede reutilizar streams EOF.
         payload_files = {
             "cover": (cover_name, BytesIO(cover_bytes), cover_mime),
         }
