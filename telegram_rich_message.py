@@ -78,7 +78,7 @@ def _platform_buttons(cancion: dict) -> list[dict]:
             and parsed.hostname in {"music.youtube.com", "youtube.com", "www.youtube.com"}
             and parsed.query
         ):
-            buttons.append({"text": "YouTube Music", "style": "danger", "url": url})
+            buttons.append({"text": "YT Music", "style": "danger", "url": url})
             break
 
     spotify_candidates = (cancion.get("spotify_url"), cancion.get("spotify_track_url"))
