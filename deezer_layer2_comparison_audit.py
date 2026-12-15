@@ -357,6 +357,15 @@ def main() -> int:
     print(f"Consultas globales: {summary['global_search_queries']}")
     print(f"Páginas consultadas: {summary['global_search_pages_fetched']}")
     print(f"Consultas truncadas por límite: {summary['global_saturated_queries']}")
+    print("MÉTRICAS DE EFICIENCIA (peticiones HTTP / segundos)")
+    print(
+        "Descubrimiento por Album ID: "
+        f"{summary['legacy_api_requests']} / {summary['legacy_elapsed_seconds']}"
+    )
+    print(
+        "Búsqueda global por Track ID: "
+        f"{summary['global_api_requests']} / {summary['global_elapsed_seconds']}"
+    )
     print(f"Informe: {output}")
     print("Telegram no contactado; estado persistente no leído ni modificado.")
     return 1 if summary["global_errors"] or summary["legacy_artists_with_errors"] else 0
