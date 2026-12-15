@@ -180,6 +180,24 @@ class GlobalDeezerDiscoveryTests(unittest.TestCase):
         self.assertEqual(result["excluded"][0]["motivo"],
                          "search_match_not_in_main_credits")
 
+
+    def test_split_duo_names_remain_pending_when_artist_id_differs(self):
+        summary = {"id": 14, "title": "Tema en colaboración"}
+        detail = self.track("14", artist_id="999", artist_name="Mauro")
+        detail["contributors"] = [
+            {"id": 999, "name": "Mauro", "role": "Main"},
+            {"id": 998, "name": "El Pitu", "role": "Main"},
+        ]
+        result = buscar_lanzamientos_globales(
+            [self.artist("Mauro y El Pitu", "123")],
+            get_json=self.getter_for([summary], {"14": detail}),
+            current_year=2026,
+        )
+        self.assertEqual(result["candidates"], [])
+        self.assertEqual(result["excluded"], [])
+        self.assertEqual(result["pending"][0]["motivo"],
+                         "artist_id_not_confirmed_in_credits")
+
     def test_pagination_reports_when_page_limit_truncates_results(self):
         calls = []
         def getter(endpoint, params=None):
