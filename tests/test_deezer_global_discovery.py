@@ -106,7 +106,7 @@ class GlobalDeezerDiscoveryTests(unittest.TestCase):
 
     def test_search_error_is_reported_without_failing_other_artists(self):
         def getter(endpoint, params=None):
-            if params and 'Artist Uno' in params.get("q", ""):
+            if params and 'Artista Uno' in params.get("q", ""):
                 raise TimeoutError("temporary")
             return {"data": [], "next": None}
 
