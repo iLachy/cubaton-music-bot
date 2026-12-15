@@ -12,10 +12,8 @@ La fecha válida procede exclusivamente de Deezer.
 from __future__ import annotations
 
 import re
-import time
 import unicodedata
 from typing import Any, Callable
-from urllib.parse import quote
 
 import requests
 
@@ -231,9 +229,11 @@ def buscar_lanzamientos_globales(
     excluded = []
     errors = []
     seen_track_ids = set()
+    accepted_track_ids = set()
     seen_isrcs = {}
 
     for artist in artistas:
+        seen_artist_track_ids = set()
         name = str(artist.get("nombre") or "").strip()
         if not name:
             continue
@@ -257,8 +257,9 @@ def buscar_lanzamientos_globales(
                         "search_result_without_track_id", result.get("title"),
                     ))
                     continue
-                if result_id in seen_track_ids:
+                if result_id in seen_artist_track_ids:
                     continue
+                seen_artist_track_ids.add(result_id)
                 seen_track_ids.add(result_id)
 
                 try:
@@ -286,6 +287,14 @@ def buscar_lanzamientos_globales(
                 if not candidate:
                     continue
 
+                if result_id in accepted_track_ids:
+                    excluded.append({
+                        "artista": name,
+                        "deezer_track_id": result_id,
+                        "motivo": "duplicate_deezer_track_id",
+                    })
+                    continue
+                accepted_track_ids.add(result_id)
                 isrc = str(candidate.get("isrc") or "").strip().upper()
                 if isrc and isrc in seen_isrcs:
                     excluded.append({
