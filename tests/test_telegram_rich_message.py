@@ -79,7 +79,7 @@ class RichMessageBuilderTests(unittest.TestCase):
         button_blocks = self._buttons(blocks)
         self.assertEqual(
             [button["text"] for button in button_blocks[0]["buttons"]],
-            ["Deezer ↗", "YouTube Music ↗"],
+            ["Deezer", "YouTube Music"],
         )
 
     def test_invalid_platform_urls_are_omitted(self):
@@ -90,7 +90,7 @@ class RichMessageBuilderTests(unittest.TestCase):
         button_blocks = self._buttons(blocks)
         self.assertEqual(
             [button["text"] for button in button_blocks[0]["buttons"]],
-            ["Deezer ↗"],
+            ["Deezer"],
         )
 
     def test_without_preview_omits_audio_but_keeps_platforms_and_signature(self):
