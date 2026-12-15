@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       deezer_track_id:
-        description: "Deezer track ID (default: 3135556, documented sample track)"
+        description: "Deezer track ID for the private preview"
         required: true
         type: string
         default: "3135556"
@@ -29,7 +29,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: false
+          persist-credentials: false\n          ref: ${{ inputs.code_ref }}
 
       - name: Configure Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -40,7 +40,7 @@ jobs:
         run: python -m pip install --disable-pip-version-check requests mutagen "ytmusicapi @ git+https://github.com/sigma67/ytmusicapi.git@86fcd17ee3ff0d19bc807558d4e1a637df395143"
 
       - name: Compile isolated test runner
-        run: python -m py_compile scripts/test_rich_message_private_channel.py release_link_resolver.py youtube_music_search.py tests/test_editorial_rich_message_version_b.py tests/test_release_link_resolver.py
+        run: python -m py_compile scripts/test_rich_message_private_channel.py scripts/test_rich_message_pr87.py telegram_rich_message.py release_link_resolver.py youtube_music_search.py tests/test_telegram_rich_message.py
 
       - name: Validate Version B payload
         run: python -m unittest discover -s tests -p 'test_editorial_rich_message_version_b.py'
@@ -74,4 +74,4 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           DEEZER_TRACK_ID: ${{ inputs.deezer_track_id }}
-        run: python scripts/test_rich_message_private_channel.py
+        run: python scripts/test_rich_message_pr87.py
