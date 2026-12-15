@@ -163,8 +163,16 @@ def _nombre_aparece_en_creditos(nombre: str, creditos: list[dict]) -> bool:
     objetivo = normalizar_nombre(nombre)
     if not objetivo:
         return False
-    texto = " ".join(normalizar_nombre(item.get("name")) for item in creditos)
-    return f" {objetivo} " in f" {texto} "
+    conectores = {"y", "and"}
+    tokens_objetivo = [token for token in objetivo.split() if token not in conectores]
+    tokens_creditos = {
+        token
+        for item in creditos
+        for token in normalizar_nombre(item.get("name")).split()
+    }
+    return bool(tokens_objetivo) and all(
+        token in tokens_creditos for token in tokens_objetivo
+    )
 
 
 def _pendiente(artista: str, track_id: str | None, isrc: str | None,
