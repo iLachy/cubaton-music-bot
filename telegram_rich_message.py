@@ -120,7 +120,7 @@ def build_rich_message(cancion: dict, preview: dict | None = None) -> dict:
                 {
                     "text": [
                         {"type": "superscript", "text": {"type": "subscript", "text": "DURACIÓN"}},
-                        "\\n⏳️ ",
+                        "\n⏳️ ",
                         duration,
                     ],
                     "align": "center",
@@ -129,7 +129,7 @@ def build_rich_message(cancion: dict, preview: dict | None = None) -> dict:
                 {
                     "text": [
                         {"type": "superscript", "text": {"type": "subscript", "text": "LANZAMIENTO"}},
-                        "\\n📆 ",
+                        "\n📆 ",
                         release_date,
                     ],
                     "align": "center",
