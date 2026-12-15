@@ -3,6 +3,7 @@ import unittest
 from deezer_global_discovery import (
     buscar_lanzamientos_globales,
     variantes_busqueda,
+    _consulta_busqueda,
 )
 
 
@@ -65,7 +66,7 @@ class GlobalDeezerDiscoveryTests(unittest.TestCase):
 
     def test_wrong_artist_id_is_retained_for_review_not_accepted(self):
         summary = {"id": 11, "title": "Colaboración"}
-        detail = self.track("11", artist_id="999", artist_name="Otro artista")
+        detail = self.track("11", artist_id="999", artist_name="Artista Uno")
         result = buscar_lanzamientos_globales(
             [self.artist()],
             get_json=self.getter_for([summary], {"11": detail}),
@@ -164,6 +165,35 @@ class GlobalDeezerDiscoveryTests(unittest.TestCase):
         self.assertEqual(result["pending"], [])
         self.assertEqual(result["excluded"][0]["motivo"],
                          "lanzamiento_de_anio_anterior")
+
+
+    def test_unrelated_search_hit_is_excluded_instead_of_pending(self):
+        summary = {"id": 13, "title": "El Artista"}
+        detail = self.track("13", artist_id="999", artist_name="Un artista distinto")
+        result = buscar_lanzamientos_globales(
+            [self.artist("El Taiger", "123")],
+            get_json=self.getter_for([summary], {"13": detail}),
+            current_year=2026,
+        )
+        self.assertEqual(result["candidates"], [])
+        self.assertEqual(result["pending"], [])
+        self.assertEqual(result["excluded"][0]["motivo"],
+                         "search_match_not_in_main_credits")
+
+    def test_pagination_reports_when_page_limit_truncates_results(self):
+        calls = []
+        def getter(endpoint, params=None):
+            calls.append(params["index"])
+            return {"data": [{"id": index} for index in range(25)], "next": "next"}
+        diagnostics = {}
+        results = _consulta_busqueda(
+            'artist:"Artista Uno"', getter, limit=25, max_pages=2,
+            diagnostics=diagnostics,
+        )
+        self.assertEqual(len(results), 50)
+        self.assertEqual(calls, [0, 25])
+        self.assertTrue(diagnostics["saturated"])
+        self.assertEqual(diagnostics["stop_reason"], "page_limit_reached")
 
     def test_shared_collaboration_is_preserved_for_each_monitored_artist(self):
         artists = [
