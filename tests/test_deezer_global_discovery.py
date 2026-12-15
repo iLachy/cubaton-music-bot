@@ -165,5 +165,32 @@ class GlobalDeezerDiscoveryTests(unittest.TestCase):
         self.assertEqual(result["excluded"][0]["motivo"],
                          "lanzamiento_de_anio_anterior")
 
+    def test_shared_collaboration_is_preserved_for_each_monitored_artist(self):
+        artists = [
+            self.artist("Artista Uno", "123"),
+            self.artist("Artista Dos", "456"),
+        ]
+        summary = {"id": 50, "title": "Colaboración"}
+        detail = self.track("50", artist_id="123", artist_name="Artista Uno")
+        detail["contributors"].append(
+            {"id": 456, "name": "Artista Dos", "role": "Main"}
+        )
+
+        def getter(endpoint, params=None):
+            if endpoint == "/search":
+                return {"data": [summary], "next": None}
+            if endpoint == "/track/50":
+                return detail
+            raise AssertionError(endpoint)
+
+        result = buscar_lanzamientos_globales(
+            artists, get_json=getter, current_year=2026
+        )
+        self.assertEqual(len(result["candidates"]), 2)
+        self.assertEqual(
+            {item["artista_monitorizado"] for item in result["candidates"]},
+            {"Artista Uno", "Artista Dos"},
+        )
+
 if __name__ == "__main__":
     unittest.main()
