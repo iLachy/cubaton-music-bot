@@ -62,7 +62,7 @@ class RichMessageBuilderTests(unittest.TestCase):
         self.assertEqual(button_blocks[0]["align"], "center")
         self.assertEqual(button_blocks[0]["buttons"], [
             {"text": "Deezer", "style": "primary", "url": "https://www.deezer.com/track/123456"},
-            {"text": "YouTube Music", "style": "danger", "url": "https://music.youtube.com/watch?v=abc123"},
+            {"text": "YT Music", "style": "danger", "url": "https://music.youtube.com/watch?v=abc123"},
             {"text": "Spotify", "style": "success", "url": "https://open.spotify.com/track/spotify123"},
         ])
         self.assertEqual(button_blocks[1], {
@@ -79,7 +79,7 @@ class RichMessageBuilderTests(unittest.TestCase):
         button_blocks = self._buttons(blocks)
         self.assertEqual(
             [button["text"] for button in button_blocks[0]["buttons"]],
-            ["Deezer", "YouTube Music"],
+            ["Deezer", "YT Music"],
         )
 
     def test_invalid_platform_urls_are_omitted(self):
