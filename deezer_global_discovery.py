@@ -177,6 +177,7 @@ def _evaluar_track(
         "tipo": _tipo_lanzamiento(detail),
         "nombre_publicacion": str(album.get("title") or ""),
         "isrc": detail.get("isrc"),
+        "deezer_upc": album.get("upc"),
         "deezer_track_id": track_id,
         "deezer_album_id": str(album.get("id") or "") or None,
         "boton_url": detail.get("link") or track.get("link"),
