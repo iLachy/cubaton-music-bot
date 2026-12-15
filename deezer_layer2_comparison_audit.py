@@ -13,7 +13,12 @@ import json
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
+from time import perf_counter
 from typing import Any, Callable
+from urllib.parse import urlparse
+from unittest.mock import patch
+
+import requests
 
 import bot
 from artists import ARTISTAS
@@ -92,6 +97,82 @@ def comparar_detectores(
     }
 
 
+
+def _medir_discoverer(discoverer: Callable, *args, **kwargs):
+    """Mide duración y peticiones HTTP Deezer sin alterar el resultado."""
+    calls = []
+    original_get = requests.get
+
+    def counted_get(url, *request_args, **request_kwargs):
+        endpoint = urlparse(str(url)).path
+        started = perf_counter()
+        failed = False
+        try:
+            response = original_get(url, *request_args, **request_kwargs)
+            failed = int(getattr(response, "status_code", 200)) >= 400
+            return response
+        except Exception:
+            failed = True
+            raise
+        finally:
+            calls.append({
+                "endpoint": endpoint,
+                "elapsed_seconds": perf_counter() - started,
+                "failed": failed,
+            })
+
+    started = perf_counter()
+    with patch("requests.get", side_effect=counted_get):
+        result = discoverer(*args, **kwargs)
+    elapsed = perf_counter() - started
+
+    endpoint_counts = Counter()
+    for call in calls:
+        parts = call["endpoint"].strip("/").split("/")
+        if len(parts) == 3 and parts[0] == "artist" and parts[2] == "albums":
+            key = "artist_albums"
+        elif len(parts) == 3 and parts[0] == "album" and parts[2] == "tracks":
+            key = "album_tracks"
+        elif len(parts) == 2 and parts[0] == "album":
+            key = "album_detail"
+        elif len(parts) == 2 and parts[0] == "track":
+            key = "track_detail"
+        elif call["endpoint"] == "/search":
+            key = "track_search"
+        else:
+            key = "other"
+        endpoint_counts[key] += 1
+
+    return result, {
+        "elapsed_seconds": round(elapsed, 3),
+        "api_requests": len(calls),
+        "api_request_seconds": round(
+            sum(call["elapsed_seconds"] for call in calls), 3
+        ),
+        "api_failures": sum(call["failed"] for call in calls),
+        "api_endpoints": dict(sorted(endpoint_counts.items())),
+    }
+
+
+def _sumar_metricas(total: dict, current: dict) -> None:
+    total["elapsed_seconds"] += current["elapsed_seconds"]
+    total["api_requests"] += current["api_requests"]
+    total["api_request_seconds"] += current["api_request_seconds"]
+    total["api_failures"] += current["api_failures"]
+    for endpoint, count in current["api_endpoints"].items():
+        total["api_endpoints"][endpoint] += count
+
+
+def _serializar_metricas(metrics: dict) -> dict:
+    return {
+        "elapsed_seconds": round(metrics["elapsed_seconds"], 3),
+        "api_requests": metrics["api_requests"],
+        "api_request_seconds": round(metrics["api_request_seconds"], 3),
+        "api_failures": metrics["api_failures"],
+        "api_endpoints": dict(sorted(metrics["api_endpoints"].items())),
+    }
+
+
 def ejecutar_auditoria(
     artists: list[dict[str, Any]] | None = None,
     *,
@@ -116,14 +197,24 @@ def ejecutar_auditoria(
 
     legacy_songs: list[dict[str, Any]] = []
     legacy_status: dict[str, dict[str, Any]] = {}
+    legacy_metrics = {
+        "elapsed_seconds": 0.0,
+        "api_requests": 0,
+        "api_request_seconds": 0.0,
+        "api_failures": 0,
+        "api_endpoints": Counter(),
+    }
     for artist in searchable:
         name = str(artist["nombre"])
         captured = io.StringIO()
         try:
             with contextlib.redirect_stdout(captured):
-                songs = legacy_discoverer(artist, set())
+                songs, artist_metrics = _medir_discoverer(
+                    legacy_discoverer, artist, set()
+                )
             songs = list(songs or [])
             legacy_songs.extend(songs)
+            _sumar_metricas(legacy_metrics, artist_metrics)
             diagnostics = [
                 line.strip() for line in captured.getvalue().splitlines()
                 if "ERROR" in line.upper() or "NO SE PUDO LEER" in line.upper()
@@ -131,16 +222,22 @@ def ejecutar_auditoria(
             legacy_status[name] = {
                 "status": "error" if diagnostics else "ok",
                 "candidate_associations": len(songs),
+                "api_requests": artist_metrics["api_requests"],
+                "elapsed_seconds": artist_metrics["elapsed_seconds"],
                 "diagnostics": diagnostics[:10],
             }
         except Exception as error:
             legacy_status[name] = {
                 "status": "error",
                 "candidate_associations": 0,
+                "api_requests": 0,
+                "elapsed_seconds": 0.0,
                 "diagnostics": [f"{type(error).__name__}: {error}"],
             }
 
-    global_result = global_discoverer(searchable, current_year=year)
+    global_result, global_metrics = _medir_discoverer(
+        global_discoverer, searchable, current_year=year
+    )
     global_songs = list(global_result.get("candidates") or [])
     comparison = comparar_detectores(legacy_songs, global_songs)
 
@@ -160,6 +257,8 @@ def ejecutar_auditoria(
             "global_search_candidates": global_count,
             "legacy_status": legacy_status.get(name, {}).get("status", "unknown"),
             "legacy_diagnostics": legacy_status.get(name, {}).get("diagnostics", []),
+            "legacy_api_requests": legacy_status.get(name, {}).get("api_requests", 0),
+            "legacy_elapsed_seconds": legacy_status.get(name, {}).get("elapsed_seconds", 0.0),
         }
 
     unique_track_ids = {
@@ -175,8 +274,8 @@ def ejecutar_auditoria(
             "artists_without_valid_deezer_id": no_profile,
         },
         "method": {
-            "legacy": "artist profile albums and tracklists via bot.buscar_lanzamientos_deezer",
-            "layer_2": "global Deezer search by monitored artist name and conservative name variants",
+            "legacy": "artist Deezer ID -> album IDs -> individual tracklists via bot.buscar_lanzamientos_deezer; tracks remain separate candidates",
+            "layer_2": "global Deezer track search by monitored artist name and conservative name variants",
             "comparison_key": "normalized monitored artist name + Deezer track ID",
             "date_authority": "Deezer release_date only",
             "state": "not read or written; each detector uses in-memory deduplication only",
@@ -197,6 +296,10 @@ def ejecutar_auditoria(
             "legacy_artists_with_errors": sum(
                 item["status"] == "error" for item in legacy_status.values()
             ),
+            "legacy_api_requests": legacy_metrics["api_requests"],
+            "global_api_requests": global_metrics["api_requests"],
+            "legacy_elapsed_seconds": round(legacy_metrics["elapsed_seconds"], 3),
+            "global_elapsed_seconds": global_metrics["elapsed_seconds"],
         },
         "per_artist": per_artist,
         "comparison": comparison,
@@ -205,6 +308,11 @@ def ejecutar_auditoria(
         "global_errors": global_result.get("errors") or [],
         "global_stats": global_result.get("stats") or {},
         "global_query_diagnostics": global_result.get("query_diagnostics") or [],
+        "performance": {
+            "measurement": "wall-clock duration and HTTP requests observed during each detector; retries count as separate requests",
+            "album_id_discovery": _serializar_metricas(legacy_metrics),
+            "global_track_search": global_metrics,
+        },
         "guarantees": {
             "telegram_contacted": False,
             "publication_functions_called": False,
@@ -249,6 +357,15 @@ def main() -> int:
     print(f"Consultas globales: {summary['global_search_queries']}")
     print(f"Páginas consultadas: {summary['global_search_pages_fetched']}")
     print(f"Consultas truncadas por límite: {summary['global_saturated_queries']}")
+    print("MÉTRICAS DE EFICIENCIA (peticiones HTTP / segundos)")
+    print(
+        "Descubrimiento por Album ID: "
+        f"{summary['legacy_api_requests']} / {summary['legacy_elapsed_seconds']}"
+    )
+    print(
+        "Búsqueda global por Track ID: "
+        f"{summary['global_api_requests']} / {summary['global_elapsed_seconds']}"
+    )
     print(f"Informe: {output}")
     print("Telegram no contactado; estado persistente no leído ni modificado.")
     return 1 if summary["global_errors"] or summary["legacy_artists_with_errors"] else 0
