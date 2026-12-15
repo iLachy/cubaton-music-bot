@@ -198,6 +198,20 @@ class GlobalDeezerDiscoveryTests(unittest.TestCase):
         self.assertEqual(result["pending"][0]["motivo"],
                          "artist_id_not_confirmed_in_credits")
 
+
+    def test_artist_article_may_be_omitted_in_credit_name_without_false_exclusion(self):
+        summary = {"id": 15, "title": "Tema"}
+        detail = self.track("15", artist_id="999", artist_name="Taiger")
+        result = buscar_lanzamientos_globales(
+            [self.artist("El Taiger", "123")],
+            get_json=self.getter_for([summary], {"15": detail}),
+            current_year=2026,
+        )
+        self.assertEqual(result["candidates"], [])
+        self.assertEqual(result["excluded"], [])
+        self.assertEqual(result["pending"][0]["motivo"],
+                         "artist_id_not_confirmed_in_credits")
+
     def test_pagination_reports_when_page_limit_truncates_results(self):
         calls = []
         def getter(endpoint, params=None):
