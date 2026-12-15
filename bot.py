@@ -2403,7 +2403,7 @@ def _albumes_deezer(deezer_id, api_cache=None):
         datos = _deezer_get(
             f"/artist/{deezer_id}/albums",
             {"limit": 100, "index": indice},
-            cache=api_cache,
+            **({"cache": api_cache} if api_cache is not None else {}),
         )
         if not isinstance(datos, dict):
             return None
@@ -2429,7 +2429,10 @@ def _canciones_de_album_deezer(
     Cuando incluir_publicadas=True, también devuelve IDs históricos para que
     el primer registro del perfil siga siendo la autoridad al deduplicar títulos.
     """
-    detalle = _deezer_get(f"/album/{album_id}", cache=api_cache)
+    detalle = _deezer_get(
+        f"/album/{album_id}",
+        **({"cache": api_cache} if api_cache is not None else {}),
+    )
     if not isinstance(detalle, dict):
         return None
 
@@ -2463,7 +2466,10 @@ def _canciones_de_album_deezer(
         if cancion_id in canciones_publicadas and not incluir_publicadas:
             continue
 
-        detalle_pista = _deezer_get(f"/track/{track_id}", cache=api_cache)
+        detalle_pista = _deezer_get(
+            f"/track/{track_id}",
+            **({"cache": api_cache} if api_cache is not None else {}),
+        )
         if not isinstance(detalle_pista, dict):
             return None
 
@@ -2630,6 +2636,9 @@ def buscar_lanzamientos_deezer(
         if fecha.year != anio_actual or fecha > datetime.now(timezone.utc).date():
             continue
 
+        argumentos_cache = (
+            {"api_cache": api_cache} if api_cache is not None else {}
+        )
         canciones_album = _canciones_de_album_deezer(
             nombre,
             deezer_id,
@@ -2637,7 +2646,7 @@ def buscar_lanzamientos_deezer(
             album,
             canciones_publicadas,
             incluir_publicadas=True,
-            api_cache=api_cache,
+            **argumentos_cache,
         )
         if canciones_album is None:
             continue
