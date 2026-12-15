@@ -46,7 +46,7 @@ class RichMessageBuilderTests(unittest.TestCase):
         ])
         self.assertEqual(blocks[5]["cells"][0][0]["text"], [
             {"type": "superscript", "text": {"type": "subscript", "text": "DURACIÓN"}},
-            "\\n⏳️ ",
+            "\n⏳️ ",
             "2:48",
         ])
         self.assertEqual(blocks[6], {"type": "divider"})
