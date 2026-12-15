@@ -262,6 +262,47 @@ class DeezerExclusiveDetectorTests(unittest.TestCase):
             )
         fetch.assert_not_called()
 
+    def test_deezer_detail_cache_reuses_successful_track_and_album_responses(self):
+        from unittest.mock import Mock
+
+        payload = {"id": 900, "title": "Tema"}
+        response = Mock(status_code=200)
+        response.json.return_value = payload
+        cache = bot.DeezerResponseCache()
+
+        with (
+            patch.object(bot.requests, "get", return_value=response) as request,
+            patch.object(bot.time, "sleep"),
+        ):
+            first = bot._deezer_get("/track/900", cache=cache)
+            second = bot._deezer_get("/track/900", cache=cache)
+            album = bot._deezer_get("/album/900", cache=cache)
+
+        self.assertEqual(first, payload)
+        self.assertIs(first, second)
+        self.assertEqual(album, payload)
+        self.assertEqual(request.call_count, 2)
+        self.assertEqual(cache.hits, 1)
+        self.assertEqual(len(cache), 2)
+
+    def test_deezer_cache_does_not_reuse_search_or_artist_catalog_responses(self):
+        from unittest.mock import Mock
+
+        response = Mock(status_code=200)
+        response.json.return_value = {"data": []}
+        cache = bot.DeezerResponseCache()
+
+        with (
+            patch.object(bot.requests, "get", return_value=response) as request,
+            patch.object(bot.time, "sleep"),
+        ):
+            bot._deezer_get("/artist/123/albums", cache=cache)
+            bot._deezer_get("/artist/123/albums", cache=cache)
+
+        self.assertEqual(request.call_count, 2)
+        self.assertEqual(cache.hits, 0)
+        self.assertEqual(len(cache), 0)
+
 
 if __name__ == "__main__":
     unittest.main()
