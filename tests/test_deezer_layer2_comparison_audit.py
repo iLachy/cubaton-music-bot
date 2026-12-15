@@ -54,7 +54,7 @@ class DeezerLayer2ComparisonAuditTests(unittest.TestCase):
         ]
         legacy_calls = []
 
-        def legacy(artist, history):
+        def legacy(artist, history, **kwargs):
             legacy_calls.append(artist["nombre"])
             return [self.song(artist["nombre"], "10")]
 
