@@ -24,7 +24,7 @@ from bot_candidate_policy_adapter import evaluar_cancion_bot
 DEEZER_API = "https://api.deezer.com"
 TIMEOUT = 20
 PAGE_SIZE = 25
-MAX_PAGES = 1
+MAX_PAGES = 3
 
 
 def normalizar_nombre(valor: Any) -> str:
@@ -98,19 +98,37 @@ def _consulta_busqueda(
     get_json: Callable[[str, dict | None], dict],
     limit: int = PAGE_SIZE,
     max_pages: int = MAX_PAGES,
+    diagnostics: dict | None = None,
 ) -> list[dict]:
-    """Busca pistas por crédito de artista; limita páginas para controlar carga."""
+    """Busca páginas sucesivas e informa si el límite pudo truncar resultados."""
     resultados = []
-    for pagina in range(max(1, int(max_pages))):
+    pages_limit = max(1, int(max_pages))
+    for pagina in range(pages_limit):
         datos = get_json(
             "/search",
             {"q": consulta, "limit": int(limit), "index": pagina * int(limit)},
         )
         if not isinstance(datos, dict) or not isinstance(datos.get("data"), list):
             raise ValueError("Deezer devolvió un resultado de búsqueda incompleto.")
-        resultados.extend(item for item in datos["data"] if isinstance(item, dict))
-        if not datos.get("next") or len(datos["data"]) < int(limit):
+        page_items = [item for item in datos["data"] if isinstance(item, dict)]
+        resultados.extend(page_items)
+        has_next = bool(datos.get("next"))
+        if not has_next:
+            if diagnostics is not None:
+                diagnostics.update({"pages_fetched": pagina + 1, "saturated": False,
+                                    "stop_reason": "no_next_page"})
             break
+        if len(page_items) < int(limit):
+            if diagnostics is not None:
+                diagnostics.update({"pages_fetched": pagina + 1, "saturated": False,
+                                    "stop_reason": "short_page"})
+            break
+        if pagina + 1 == pages_limit:
+            if diagnostics is not None:
+                diagnostics.update({"pages_fetched": pagina + 1, "saturated": True,
+                                    "stop_reason": "page_limit_reached"})
+    if diagnostics is not None:
+        diagnostics["result_count"] = len(resultados)
     return resultados
 
 
@@ -138,6 +156,15 @@ def _tipo_lanzamiento(track: dict) -> str:
     album = track.get("album") or {}
     record_type = str(album.get("record_type") or "").casefold()
     return {"single": "Single", "ep": "EP", "album": "Album"}.get(record_type, "Single")
+
+
+def _nombre_aparece_en_creditos(nombre: str, creditos: list[dict]) -> bool:
+    """Comprueba evidencia textual conservadora sin aceptar por nombre solamente."""
+    objetivo = normalizar_nombre(nombre)
+    if not objetivo:
+        return False
+    texto = " ".join(normalizar_nombre(item.get("name")) for item in creditos)
+    return f" {objetivo} " in f" {texto} "
 
 
 def _pendiente(artista: str, track_id: str | None, isrc: str | None,
@@ -175,6 +202,9 @@ def _evaluar_track(
         return None, _pendiente(artista["nombre"], str(raw_id), detail.get("isrc"),
                                 "artist_deezer_id_missing", detail.get("title")), None
     if expected_id not in credited_ids:
+        credit_names = [str(item.get("name") or "").strip() for item in contributors]
+        if credit_names and not _nombre_aparece_en_creditos(artista["nombre"], contributors):
+            return None, None, "search_match_not_in_main_credits"
         return None, _pendiente(artista["nombre"], str(raw_id), detail.get("isrc"),
                                 "artist_id_not_confirmed_in_credits", detail.get("title")), None
 
@@ -247,6 +277,7 @@ def buscar_lanzamientos_globales(
     excluded = []
     errors = []
     seen_track_ids = set()
+    query_diagnostics = []
 
     for artist in artistas:
         seen_artist_track_ids = set()
@@ -256,9 +287,16 @@ def buscar_lanzamientos_globales(
             continue
         for variant in variantes_busqueda(name):
             query = f'artist:"{variant.replace(chr(34), "")}"'
+            query_info = {"artista": name, "consulta": query}
             try:
-                results = _consulta_busqueda(query, getter, limit, max_pages)
+                results = _consulta_busqueda(
+                    query, getter, limit, max_pages, diagnostics=query_info
+                )
+                query_diagnostics.append(query_info)
             except Exception as error:
+                query_info.update({"pages_fetched": 0, "result_count": 0,
+                                   "saturated": False, "stop_reason": "error"})
+                query_diagnostics.append(query_info)
                 errors.append({
                     "artista": name,
                     "consulta": query,
@@ -329,5 +367,9 @@ def buscar_lanzamientos_globales(
             "pending_review": len(pending),
             "excluded": len(excluded),
             "errors": len(errors),
+            "search_queries": len(query_diagnostics),
+            "search_pages_fetched": sum(item.get("pages_fetched", 0) for item in query_diagnostics),
+            "saturated_queries": sum(bool(item.get("saturated")) for item in query_diagnostics),
         },
+        "query_diagnostics": query_diagnostics,
     }
