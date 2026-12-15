@@ -1,0 +1,59 @@
+name: Layer 2 global Deezer comparison audit (read-only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      year:
+        description: "Año UTC que se auditará"
+        required: false
+        default: "2026"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: layer-2-global-deezer-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    name: Compare profile and global Deezer discovery
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Validate audit modules
+        run: |
+          python -m py_compile deezer_global_discovery.py deezer_layer2_comparison_audit.py
+          python -m unittest discover -s tests -p "test_deezer_global_discovery.py" -v
+          python -m unittest discover -s tests -p "test_deezer_layer2_comparison_audit.py" -v
+
+      - name: Run read-only comparison audit
+        run: |
+          mkdir -p artifacts
+          python deezer_layer2_comparison_audit.py \
+            --year "${{ inputs.year }}" \
+            --output artifacts/layer2-global-deezer-audit.json | tee "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload comparison report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: layer2-global-deezer-audit
+          path: artifacts/layer2-global-deezer-audit.json
+          if-no-files-found: warn
+          retention-days: 30
