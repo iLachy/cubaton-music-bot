@@ -1,6 +1,12 @@
 import unittest
+from unittest.mock import Mock, patch
 
-from deezer_layer2_comparison_audit import comparar_detectores, ejecutar_auditoria
+import deezer_layer2_comparison_audit as audit
+from deezer_layer2_comparison_audit import (
+    _medir_discoverer,
+    comparar_detectores,
+    ejecutar_auditoria,
+)
 
 
 class DeezerLayer2ComparisonAuditTests(unittest.TestCase):
@@ -23,6 +29,23 @@ class DeezerLayer2ComparisonAuditTests(unittest.TestCase):
         self.assertEqual(result["overlap"], 1)
         self.assertEqual(result["global_associations"], 3)
         self.assertEqual(len(result["global_only"]), 2)
+
+    def test_performance_metrics_count_album_endpoints_and_http_errors(self):
+        response = Mock(status_code=429)
+
+        def fake_album_discovery():
+            audit.requests.get("https://api.deezer.com/artist/123/albums")
+            audit.requests.get("https://api.deezer.com/album/900/tracks")
+
+        with patch.object(audit.requests, "get", return_value=response):
+            _, metrics = _medir_discoverer(fake_album_discovery)
+
+        self.assertEqual(metrics["api_requests"], 2)
+        self.assertEqual(metrics["api_failures"], 2)
+        self.assertEqual(metrics["api_endpoints"], {
+            "album_tracks": 1,
+            "artist_albums": 1,
+        })
 
     def test_audit_skips_roster_entry_without_deezer_id_and_never_touches_state(self):
         artists = [
@@ -63,6 +86,9 @@ class DeezerLayer2ComparisonAuditTests(unittest.TestCase):
         self.assertFalse(report["guarantees"]["production_state_read"])
         self.assertFalse(report["guarantees"]["production_state_written"])
         self.assertEqual(report["summary"]["overlap"], 1)
+        self.assertEqual(report["performance"]["album_id_discovery"]["api_requests"], 0)
+        self.assertEqual(report["performance"]["global_track_search"]["api_requests"], 0)
+        self.assertIn("album IDs", report["method"]["legacy"])
 
 
 if __name__ == "__main__":
