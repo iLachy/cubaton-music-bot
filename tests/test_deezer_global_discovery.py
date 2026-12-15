@@ -139,5 +139,31 @@ class GlobalDeezerDiscoveryTests(unittest.TestCase):
         self.assertEqual(len(result["candidates"]), 1)
 
 
+    def test_unknown_deezer_date_is_pending_and_never_accepted(self):
+        summary = {"id": 40, "title": "Fecha sin verificar"}
+        detail = self.track("40", release_date="")
+        detail["album"]["release_date"] = ""
+        result = buscar_lanzamientos_globales(
+            [self.artist()],
+            get_json=self.getter_for([summary], {"40": detail}),
+            current_year=2026,
+        )
+        self.assertEqual(result["candidates"], [])
+        self.assertEqual(result["pending"][0]["motivo"],
+                         "fecha_desconocida_o_invalida")
+
+    def test_previous_year_release_is_excluded_by_deezer_date(self):
+        summary = {"id": 41, "title": "Lanzamiento anterior"}
+        detail = self.track("41", release_date="2025-12-31")
+        result = buscar_lanzamientos_globales(
+            [self.artist()],
+            get_json=self.getter_for([summary], {"41": detail}),
+            current_year=2026,
+        )
+        self.assertEqual(result["candidates"], [])
+        self.assertEqual(result["pending"], [])
+        self.assertEqual(result["excluded"][0]["motivo"],
+                         "lanzamiento_de_anio_anterior")
+
 if __name__ == "__main__":
     unittest.main()
