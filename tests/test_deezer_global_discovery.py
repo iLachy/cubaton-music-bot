@@ -1,0 +1,143 @@
+import unittest
+
+from deezer_global_discovery import (
+    buscar_lanzamientos_globales,
+    variantes_busqueda,
+)
+
+
+class GlobalDeezerDiscoveryTests(unittest.TestCase):
+    def artist(self, name="Artista Uno", deezer_id="123"):
+        return {"nombre": name, "deezer_id": deezer_id}
+
+    def track(self, track_id="10", artist_id="123", artist_name="Artista Uno",
+              release_date="2026-12-01", isrc="ISRC0001"):
+        return {
+            "id": int(track_id),
+            "title": "Tema nuevo",
+            "link": f"https://www.deezer.com/track/{track_id}",
+            "isrc": isrc,
+            "release_date": release_date,
+            "duration": 180,
+            "artist": {"id": int(artist_id), "name": artist_name},
+            "contributors": [
+                {"id": int(artist_id), "name": artist_name, "role": "Main"}
+            ],
+            "album": {
+                "id": 900,
+                "title": "Single",
+                "record_type": "single",
+                "release_date": release_date,
+                "cover_xl": "https://example.test/cover.jpg",
+            },
+        }
+
+    def getter_for(self, results, details):
+        def getter(endpoint, params=None):
+            if endpoint == "/search":
+                return {"data": results, "next": None}
+            if endpoint.startswith("/track/"):
+                track_id = endpoint.rsplit("/", 1)[-1]
+                return details[track_id]
+            raise AssertionError(f"Unexpected endpoint: {endpoint}")
+        return getter
+
+    def test_search_variants_include_conservative_duo_forms(self):
+        variants = variantes_busqueda("Charly & Johayron")
+        self.assertEqual(
+            variants,
+            ["Charly & Johayron", "Charly y Johayron", "Charly and Johayron"],
+        )
+
+    def test_accepts_candidate_only_after_artist_id_and_shared_policy_validation(self):
+        summary = {"id": 10, "title": "Tema nuevo", "isrc": "ISRC0001"}
+        result = buscar_lanzamientos_globales(
+            [self.artist()],
+            get_json=self.getter_for([summary], {"10": self.track()}),
+            current_year=2026,
+        )
+        self.assertEqual(len(result["candidates"]), 1)
+        candidate = result["candidates"][0]
+        self.assertEqual(candidate["id"], "deezer:10")
+        self.assertTrue(candidate["verificacion_capa_2"]["artist_id_confirmed"])
+        self.assertEqual(result["pending"], [])
+        self.assertEqual(result["errors"], [])
+
+    def test_wrong_artist_id_is_retained_for_review_not_accepted(self):
+        summary = {"id": 11, "title": "Colaboración"}
+        detail = self.track("11", artist_id="999", artist_name="Otro artista")
+        result = buscar_lanzamientos_globales(
+            [self.artist()],
+            get_json=self.getter_for([summary], {"11": detail}),
+            current_year=2026,
+        )
+        self.assertEqual(result["candidates"], [])
+        self.assertEqual(result["pending"][0]["motivo"],
+                         "artist_id_not_confirmed_in_credits")
+
+    def test_artist_without_deezer_id_is_never_auto_accepted(self):
+        summary = {"id": 12, "title": "Tema"}
+        detail = self.track("12")
+        result = buscar_lanzamientos_globales(
+            [self.artist(deezer_id=None)],
+            get_json=self.getter_for([summary], {"12": detail}),
+            current_year=2026,
+        )
+        self.assertEqual(result["candidates"], [])
+        self.assertEqual(result["pending"][0]["motivo"], "artist_deezer_id_missing")
+
+    def test_duplicate_isrc_is_supplementary_deduplication_key(self):
+        summaries = [
+            {"id": 20, "title": "Tema A"},
+            {"id": 21, "title": "Tema B"},
+        ]
+        details = {
+            "20": self.track("20", isrc="USABC2600001"),
+            "21": self.track("21", isrc="USABC2600001"),
+        }
+        result = buscar_lanzamientos_globales(
+            [self.artist()],
+            get_json=self.getter_for(summaries, details),
+            current_year=2026,
+        )
+        self.assertEqual([x["id"] for x in result["candidates"]], ["deezer:20"])
+        self.assertEqual(result["excluded"][0]["motivo"], "duplicate_isrc")
+        self.assertEqual(result["excluded"][0]["duplicate_of"], "20")
+
+    def test_search_error_is_reported_without_failing_other_artists(self):
+        def getter(endpoint, params=None):
+            if params and 'Artist Uno' in params.get("q", ""):
+                raise TimeoutError("temporary")
+            return {"data": [], "next": None}
+
+        result = buscar_lanzamientos_globales(
+            [self.artist(), self.artist("Artista Dos", "456")],
+            get_json=getter,
+            current_year=2026,
+        )
+        self.assertEqual(result["stats"]["errors"], 1)
+        self.assertEqual(result["stats"]["artists_scanned"], 2)
+
+    def test_deduplicates_same_deezer_track_returned_by_multiple_queries(self):
+        artist = self.artist("Charly & Johayron")
+        summary = {"id": 30, "title": "Tema"}
+        detail = self.track("30", artist_name="Charly & Johayron")
+        calls = {"search": 0}
+
+        def getter(endpoint, params=None):
+            if endpoint == "/search":
+                calls["search"] += 1
+                return {"data": [summary], "next": None}
+            if endpoint == "/track/30":
+                return detail
+            raise AssertionError(endpoint)
+
+        result = buscar_lanzamientos_globales(
+            [artist], get_json=getter, current_year=2026
+        )
+        self.assertEqual(calls["search"], 3)
+        self.assertEqual(len(result["candidates"]), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
