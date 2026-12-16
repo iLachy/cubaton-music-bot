@@ -305,16 +305,20 @@ def run(args: argparse.Namespace) -> int:
             if "audd" in providers:
                 try:
                     _reserve_audd(ledger_path, sample_key, args.audd_cap)
-                    started = time.monotonic()
-                    result = _audd_identify(clip, session)
-                    record["audd"] = {**result, "elapsed_ms": round((time.monotonic()-started)*1000),
-                                      "classification": _compare(row.get("preview_candidato_titulo", row["titulo"]),
-                                                                  row.get("preview_candidato_artista", ""),
-                                                                  row.get("preview_candidato_isrc", ""), result)}
-                    _finish_audd(ledger_path, sample_key, "completed")
                 except Exception as exc:
-                    _finish_audd(ledger_path, sample_key, "error_or_interrupted")
-                    record["audd"] = {"error": str(exc), "request_counted": True}
+                    record["audd"] = {"error": str(exc), "request_counted": False}
+                else:
+                    try:
+                        started = time.monotonic()
+                        result = _audd_identify(clip, session)
+                        record["audd"] = {**result, "elapsed_ms": round((time.monotonic()-started)*1000),
+                                          "classification": _compare(row.get("preview_candidato_titulo", row["titulo"]),
+                                                                      row.get("preview_candidato_artista", ""),
+                                                                      row.get("preview_candidato_isrc", ""), result)}
+                        _finish_audd(ledger_path, sample_key, "completed")
+                    except Exception as exc:
+                        _finish_audd(ledger_path, sample_key, "error_or_interrupted")
+                        record["audd"] = {"error": str(exc), "request_counted": True}
         results.append(record)
         _write_results(out_path, results)
         print(f"Procesada canción {sample_key}/{len(selected)}")
