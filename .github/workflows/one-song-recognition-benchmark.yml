@@ -1,0 +1,128 @@
+name: One-song recognition benchmark (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_live:
+        description: "Autorizar llamadas reales a ACRCloud y AudD (máximo 1 intento AudD)"
+        required: true
+        type: boolean
+        default: false
+      expected_title:
+        description: "Título exacto mostrado en el dry run; obligatorio si run_live=true"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: one-song-recognition-benchmark
+  cancel-in-progress: false
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Install benchmark dependencies
+        run: |
+          python -m pip install -r recognition-benchmark/requirements-benchmark.txt
+          sudo apt-get update
+          sudo apt-get install --yes ffmpeg
+
+      - name: Refresh approved previews (read-only)
+        run: |
+          python -m pip install requests==2.34.2
+          python preview_url_refresher.py \
+            --manifest publication/manifiesto-publicacion-51-canciones-con-previews.csv \
+            --output-dir preview-refresh-output
+
+      - name: Select first technically valid preview
+        id: select
+        env:
+          RUN_LIVE: ${{ inputs.run_live }}
+          EXPECTED_TITLE: ${{ inputs.expected_title }}
+        run: |
+          python - <<'PY'
+          import csv, os, sys
+          from pathlib import Path
+          source = Path("preview-refresh-output/manifiesto-51-previews-renovados.csv")
+          with source.open(encoding="utf-8-sig", newline="") as f:
+              rows = list(csv.DictReader(f))
+          row = next((r for r in rows if r.get("preview_refresco_estado") == "preview_refrescado_validado" and r.get("preview_url")), None)
+          if row is None:
+              raise SystemExit("No hay previews renovados y técnicamente válidos.")
+          title = row["titulo"].strip()
+          if os.environ["RUN_LIVE"].lower() == "true" and os.environ.get("EXPECTED_TITLE", "").strip() != title:
+              raise SystemExit(f"Confirmación incorrecta. El título seleccionado es: {title!r}. No se harán llamadas.")
+          output = Path("recognition-benchmark/one-song-manifest.csv")
+          fields = ["orden_publicacion", "titulo", "preview_url", "preview_candidato_artista", "preview_candidato_titulo", "preview_candidato_isrc"]
+          mapped = {
+              "orden_publicacion": row["orden_publicacion"],
+              "titulo": title,
+              "preview_url": row["preview_url"],
+              "preview_candidato_artista": row.get("preview_candidato_artista", "") or row.get("creditos_deezer", ""),
+              "preview_candidato_titulo": row.get("preview_candidato_titulo", "") or title,
+              "preview_candidato_isrc": row.get("preview_candidato_isrc", ""),
+          }
+          with output.open("w", encoding="utf-8", newline="") as f:
+              writer = csv.DictWriter(f, fieldnames=fields)
+              writer.writeheader()
+              writer.writerow(mapped)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write(f"title={title}\n")
+              f.write(f"order={row['orden_publicacion']}\n")
+          print(f"Canción seleccionada: {title} — {mapped['preview_candidato_artista']}")
+          print(f"Orden de publicación: {row['orden_publicacion']}")
+          print("La validación técnica del preview no demuestra por sí sola su identidad acústica.")
+          PY
+
+      - name: Safe dry run (no recognition API calls)
+        if: ${{ inputs.run_live != true }}
+        working-directory: recognition-benchmark
+        run: |
+          python recognition_benchmark.py \
+            --manifest one-song-manifest.csv \
+            --providers acrcloud,audd \
+            --limit 1 \
+            --audd-cap 1
+
+      - name: Live recognition (explicit opt-in only)
+        if: ${{ inputs.run_live == true }}
+        working-directory: recognition-benchmark
+        env:
+          ACRCLOUD_ACCESS_KEY: ${{ secrets.ACRCLOUD_ACCESS_KEY }}
+          ACRCLOUD_ACCESS_SECRET: ${{ secrets.ACRCLOUD_ACCESS_SECRET }}
+          ACRCLOUD_HOST: ${{ secrets.ACRCLOUD_HOST }}
+          AUDD_API_TOKEN: ${{ secrets.AUDD_API_TOKEN }}
+        run: |
+          python recognition_benchmark.py \
+            --manifest one-song-manifest.csv \
+            --providers acrcloud,audd \
+            --limit 1 \
+            --audd-cap 1 \
+            --live --confirm-live
+
+      - name: Upload private benchmark report and AudD ledger
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: one-song-recognition-results
+          path: |
+            preview-refresh-output/preview-refresh-report.json
+            preview-refresh-output/manifiesto-51-previews-renovados.csv
+            recognition-benchmark/benchmark-results.json
+            recognition-benchmark/audd-usage-ledger.json
+          if-no-files-found: warn
+          retention-days: 7
