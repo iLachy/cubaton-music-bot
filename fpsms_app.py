@@ -9,7 +9,6 @@ import logging
 import os
 import re
 import time
-import threading
 from datetime import datetime, timezone
 from fpsms_scheduler import next_interval_timestamp, publication_enabled
 from state_store import (
@@ -20,7 +19,7 @@ from state_store import (
 from telegram_message_state import TelegramMessageState
 
 import bot
-from fpsms_audio_intake import start_audio_intake_thread, intake_enabled
+from fpsms_audio_intake import start_audio_intake_thread
 
 
 log = logging.getLogger("fpsms")
