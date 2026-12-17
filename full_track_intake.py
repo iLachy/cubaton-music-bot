@@ -118,12 +118,9 @@ def match_submitted_audio(
             continue
 
         preview_step = record.get("preview")
-        cover_step = record.get("cover")
-        message_id = None
-        if isinstance(preview_step, dict) and preview_step.get("status") == "sent":
-            message_id = preview_step.get("message_id")
-        elif isinstance(cover_step, dict) and cover_step.get("status") == "sent":
-            message_id = cover_step.get("message_id")
+        if not isinstance(preview_step, dict) or preview_step.get("status") != "sent":
+            continue
+        message_id = preview_step.get("message_id")
         if not isinstance(message_id, int) or message_id <= 0:
             continue
 
