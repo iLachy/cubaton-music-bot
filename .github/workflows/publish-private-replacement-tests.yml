@@ -1,0 +1,83 @@
+name: Cubaton Music - Crear publicaciones privadas de prueba
+
+on:
+  workflow_dispatch:
+    inputs:
+      legacy_deezer_track_id:
+        description: "Deezer Track ID de una canción propia para la prueba legacy"
+        required: true
+        type: string
+      rich_deezer_track_id:
+        description: "Deezer Track ID de otra canción propia para la prueba Rich Message"
+        required: true
+        type: string
+      confirm_private_test:
+        description: "Confirmo publicar exactamente dos pruebas en el canal privado"
+        required: true
+        type: boolean
+        default: false
+      confirm_ownership_or_distribution_rights:
+        description: "Confirmo que tengo derechos o autorización para ambas grabaciones"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cubaton-private-replacement-test-publisher
+  cancel-in-progress: false
+
+jobs:
+  publish-private-test-posts:
+    if: ${{ inputs.confirm_private_test == true && inputs.confirm_ownership_or_distribution_rights == true }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Configure Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Install isolated dependencies
+        run: python -m pip install --disable-pip-version-check requests mutagen
+
+      - name: Validate inputs and compile
+        env:
+          LEGACY_DEEZER_TRACK_ID: ${{ inputs.legacy_deezer_track_id }}
+          RICH_DEEZER_TRACK_ID: ${{ inputs.rich_deezer_track_id }}
+          CONFIRM_PRIVATE_TEST: ${{ inputs.confirm_private_test }}
+          CONFIRM_OWNERSHIP_OR_DISTRIBUTION_RIGHTS: ${{ inputs.confirm_ownership_or_distribution_rights }}
+        run: |
+          set -euo pipefail
+          [[ "$LEGACY_DEEZER_TRACK_ID" =~ ^[0-9]{1,12}$ ]]
+          [[ "$RICH_DEEZER_TRACK_ID" =~ ^[0-9]{1,12}$ ]]
+          test "$LEGACY_DEEZER_TRACK_ID" != "$RICH_DEEZER_TRACK_ID"
+          test "$CONFIRM_PRIVATE_TEST" = "true"
+          test "$CONFIRM_OWNERSHIP_OR_DISTRIBUTION_RIGHTS" = "true"
+          python -m py_compile scripts/publish_private_replacement_tests.py telegram_rich_message.py
+
+      - name: Publish one legacy and one Rich Message to the fixed private channel
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          LEGACY_DEEZER_TRACK_ID: ${{ inputs.legacy_deezer_track_id }}
+          RICH_DEEZER_TRACK_ID: ${{ inputs.rich_deezer_track_id }}
+          CONFIRM_PRIVATE_TEST: ${{ inputs.confirm_private_test }}
+          CONFIRM_OWNERSHIP_OR_DISTRIBUTION_RIGHTS: ${{ inputs.confirm_ownership_or_distribution_rights }}
+        run: python scripts/publish_private_replacement_tests.py
+
+      - name: Upload isolated private-test registry
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: private-replacement-test-registry
+          path: artifacts/private_test_messages.json
+          if-no-files-found: warn
+          retention-days: 1
