@@ -91,6 +91,41 @@ class RichReplacementPayloadTests(unittest.TestCase):
         )
         self.assertIn("Preview oficial", json.dumps(original, ensure_ascii=False))
 
+    def test_converts_returned_photo_sizes_to_reusable_input_media(self):
+        original = {
+            "blocks": [
+                {"type": "photo", "photo": [
+                    {"file_id": "small-file", "width": 100, "height": 100},
+                    {"file_id": "large-file", "width": 1000, "height": 1000},
+                ]},
+                {"type": "audio", "audio": {"file_id": "old-audio"}, "caption": {"text": "Preview oficial"}},
+            ]
+        }
+        request = build_rich_edit_request(
+            chat_id=-100123, message_id=77, rich_message=original,
+            title="Track", artists="Artist", duration_seconds=188,
+            audio_bytes=b"full-mp3",
+        )
+        updated = json.loads(request["data"]["rich_message"])
+        self.assertEqual(updated["blocks"][0]["photo"], {
+            "type": "photo", "media": "large-file"
+        })
+        self.assertEqual(original["blocks"][0]["photo"][0]["file_id"], "small-file")
+
+    def test_rejects_returned_photo_without_reusable_file_id(self):
+        original = {
+            "blocks": [
+                {"type": "photo", "photo": [{"file_unique_id": "not-reusable"}]},
+                {"type": "audio", "audio": {}, "caption": {}},
+            ]
+        }
+        with self.assertRaises(AudioReplacementError):
+            build_rich_edit_request(
+                chat_id=-100123, message_id=77, rich_message=original,
+                title="Track", artists="Artist", duration_seconds=188,
+                audio_bytes=b"full-mp3",
+            )
+
     def test_rejects_missing_or_multiple_audio_blocks(self):
         for rich_message in ({"blocks": []}, {"blocks": [{"type": "audio"}, {"type": "audio"}]}):
             with self.subTest(rich_message=rich_message), self.assertRaises(AudioReplacementError):
