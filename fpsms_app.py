@@ -19,6 +19,7 @@ from state_store import (
 from telegram_message_state import TelegramMessageState
 
 import bot
+from fpsms_audio_intake import start_audio_intake_thread
 
 
 log = logging.getLogger("fpsms")
@@ -137,6 +138,9 @@ def run_forever() -> None:
     bot.guardar_estado = _guardar_estado_sqlite
 
     _validate_startup()
+    intake_thread = start_audio_intake_thread()
+    if intake_thread is not None:
+        log.info("Listener de control de audio habilitado; recepción MP3 requiere confirmación de 10 minutos.")
     log.info("Cubatón preparado. Scheduler UTC activo cada 15 minutos.")
     while True:
         now = time.time()

@@ -45,6 +45,7 @@ Configura estas variables en Environment:
 | `FPSMS_ENABLE_PUBLICATION` | `false` inicialmente |
 | `TELEGRAM_BOT_TOKEN` | Token privado de BotFather; obligatorio solo al activar publicaciones |
 | `TELEGRAM_ALERT_CHAT_ID` | Opcional: chat privado para alertas |
+| `FPSMS_ENABLE_AUDIO_INTAKE` | `false` por defecto; activa el listener ligero de comandos cuando sea `true` |\n| `TELEGRAM_PRIVATE_INTAKE_USER_ID` | ID numérico del único usuario autorizado; obligatorio al activar la recepción |
 | `LOG_LEVEL` | `INFO` |
 
 No guardes el token en archivos del repositorio ni lo compartas en capturas.
@@ -116,3 +117,33 @@ volver a GitHub Actions:
 
 No reactives GitHub Actions usando los JSON antiguos: perderías la deduplicación
 de los lanzamientos publicados mientras Cubatón estuvo en FPS.ms.
+
+
+## 7. Recepción temporal de audio completo (opt-in)
+
+La recepción está desactivada por defecto. Para habilitar el listener de control
+en una futura actualización del contenedor, configura:
+
+- `FPSMS_ENABLE_AUDIO_INTAKE=true`
+- `TELEGRAM_PRIVATE_INTAKE_USER_ID=<ID numérico autorizado>`
+
+El listener comparte el proceso FPS.ms y utiliza un único `getUpdates` con
+long polling de 10 segundos para atender comandos, botones y mensajes privados.
+No mantiene un segundo consumidor ni descarga audios cuando no hay una sesión
+activa. El usuario autorizado envía `/recibir_audio` y confirma el botón
+«Iniciar sesión de 10 minutos». Puede detenerla con `/detener_audio` o con el
+botón correspondiente. La expiración se guarda en el documento SQLite
+`telegram_audio_intake`; tras un reinicio, una sesión vencida no se reactiva.
+
+El listener valida al iniciar que no exista webhook, que el destino sea el canal
+configurado y que el bot sea administrador. Nunca ejecuta `deleteWebhook` ni
+cambia la configuración de Telegram. Si hay webhook, otro consumidor de polling
+o una segunda instancia que comparte el archivo SQLite, el listener se detiene
+sin cambiar la configuración existente.
+
+Los MP3 se limitan a 20 MiB, se procesan solo desde el DM del usuario autorizado,
+y se eliminan los temporales. La coincidencia debe ser única y la publicación
+debe tener IDs confirmados y estructura Rich Message disponible cuando aplique.
+No se edita ningún mensaje arbitrario. La activación de esta variable debe
+hacerse manualmente en FPS.ms después de completar pruebas y revisar el PR;
+este cambio de código no activa la recepción en producción.
