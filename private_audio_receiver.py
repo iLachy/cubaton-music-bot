@@ -16,6 +16,7 @@ from typing import Any
 from urllib.parse import quote
 
 import requests
+from mutagen import MutagenError
 from mutagen.mp3 import MP3
 
 from full_track_intake import match_submitted_audio
@@ -172,7 +173,7 @@ def _load_publication_records(path: str | Path) -> list[tuple[str, dict[str, Any
 
     if (
         not isinstance(state, dict)
-        or state.get("version") != 1
+        or state.get("version", 1) != 1
         or not isinstance(state.get("songs"), dict)
     ):
         raise RuntimeError("El estado de publicaciones no tiene el formato esperado.")
@@ -318,7 +319,7 @@ def process_update(
         )
         result = match_submitted_audio(metadata, publication_records)
         _send_text(session, token, chat_id, format_match_reply(result))
-    except (requests.RequestException, TelegramAPIError, ValueError, OSError, RuntimeError) as error:
+    except (requests.RequestException, TelegramAPIError, MutagenError, ValueError, OSError, RuntimeError) as error:
         _send_text(
             session,
             token,
