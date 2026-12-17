@@ -1941,7 +1941,11 @@ def _coincide_preview(titulo_resultado, artista_resultado, datos):
 
 
 def buscar_preview_deezer(cancion):
-    """Devuelve la URL del preview de 30 s en Deezer, o None."""
+    """Devuelve primero el preview del track Deezer exacto; busca solo como respaldo."""
+    preview_directo = cancion.get("preview_deezer")
+    if isinstance(preview_directo, str) and preview_directo.strip():
+        return {"url": preview_directo.strip()}
+
     datos = _datos_busqueda_preview(cancion)
     if not datos:
         return None
@@ -2035,13 +2039,13 @@ class PreviewSearchTemporaryError(RuntimeError):
 
 def buscar_preview(cancion):
     """
-    Busca el preview en Apple Music y, si falla, en Deezer.
+    Busca el preview en Deezer y utiliza Apple Music como respaldo.
     Descarga el audio de antemano. Devuelve un diccionario con el
     contenido o None si no hay preview disponible.
     """
     fuentes = (
-        ("Apple Music", buscar_preview_apple, "m4a", "audio/mp4"),
         ("Deezer", buscar_preview_deezer, "mp3", "audio/mpeg"),
+        ("Apple Music", buscar_preview_apple, "m4a", "audio/mp4"),
     )
 
     hubo_error_temporal = False
@@ -2521,6 +2525,9 @@ def _canciones_de_album_deezer(
                     if detalle_pista.get("duration") is not None
                     else pista.get("duration")
                 ),
+                # Preview del ID exacto de track; evita una búsqueda difusa
+                # cuando Deezer ya entrega el recurso en /track/{id}.
+                "preview_deezer": detalle_pista.get("preview"),
                 "fecha_lanzamiento_deezer": fecha,
             }
         )
