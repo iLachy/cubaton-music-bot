@@ -44,7 +44,8 @@ Configura estas variables en Environment:
 | `SQLITE_STATE_PATH` | `state/cubaton.sqlite3` |
 | `FPSMS_ENABLE_PUBLICATION` | `false` inicialmente |
 | `TELEGRAM_BOT_TOKEN` | Token privado de BotFather; obligatorio solo al activar publicaciones |
-| `TELEGRAM_ALERT_CHAT_ID` | Opcional: chat privado para alertas |\n| `FPSMS_ENABLE_AUDIO_INTAKE` | `false` por defecto; activa el listener ligero de comandos cuando sea `true` |\n| `TELEGRAM_PRIVATE_INTAKE_USER_ID` | ID numérico del único usuario autorizado; obligatorio al activar la recepción |
+| `TELEGRAM_ALERT_CHAT_ID` | Opcional: chat privado para alertas |
+| `FPSMS_ENABLE_AUDIO_INTAKE` | `false` por defecto; activa el listener ligero de comandos cuando sea `true` |\n| `TELEGRAM_PRIVATE_INTAKE_USER_ID` | ID numérico del único usuario autorizado; obligatorio al activar la recepción |
 | `LOG_LEVEL` | `INFO` |
 
 No guardes el token en archivos del repositorio ni lo compartas en capturas.
