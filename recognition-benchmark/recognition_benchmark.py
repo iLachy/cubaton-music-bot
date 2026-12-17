@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -233,7 +234,12 @@ def _compare(expected_title: str, expected_artist: str, expected_isrc: str, resu
     if not result.get("title"):
         return "no_match"
     def norm(value: str) -> str:
-        return re.sub(r"[^a-z0-9]+", "", (value or "").casefold())
+        # Normalize accents before stripping punctuation so "Tú" and "Tu"
+        # compare consistently across providers and CSV metadata.
+        decomposed = unicodedata.normalize("NFKD", (value or "").casefold())
+        without_marks = "".join(char for char in decomposed
+                                if unicodedata.category(char) != "Mn")
+        return re.sub(r"[^a-z0-9]+", "", without_marks)
     title_ok = norm(expected_title) == norm(str(result.get("title") or ""))
     expected_artist_norm = norm(expected_artist)
     result_artist_norm = norm(str(result.get("artist") or ""))

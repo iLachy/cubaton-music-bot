@@ -54,6 +54,20 @@ class MatchingTests(unittest.TestCase):
     def test_no_match(self):
         self.assertEqual(bench._compare("Song", "Artist", "", {}), "no_match")
 
+    def test_title_and_artist_match_ignores_accents(self):
+        self.assertEqual(
+            bench._compare("Dale Tu Si", "wow popy", "",
+                           {"title": "Dale Tú Si", "artist": "Wow Popy"}),
+            "match",
+        )
+
+    def test_spanish_enye_normalizes_consistently(self):
+        self.assertEqual(
+            bench._compare("Nino", "Artista", "",
+                           {"title": "Niño", "artist": "Artista"}),
+            "match",
+        )
+
     def test_title_and_artist_match(self):
         self.assertEqual(bench._compare("El Carrito", "Musteerifa & Yulien Oviedo", "",
                                         {"title": "El Carrito", "artist": "Musteerifa & Yulien Oviedo"}), "match")
