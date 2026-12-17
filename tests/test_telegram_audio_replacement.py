@@ -83,7 +83,10 @@ class RichReplacementPayloadTests(unittest.TestCase):
         )
         updated = json.loads(request["data"]["rich_message"])
         self.assertEqual(request["method"], "editMessageText")
-        self.assertEqual(updated["blocks"][0], original["blocks"][0])
+        self.assertEqual(updated["blocks"][0], {
+            "type": "photo",
+            "photo": {"type": "photo", "media": "cover-file-large"},
+        })
         self.assertEqual(updated["blocks"][1], original["blocks"][1])
         self.assertEqual(updated["blocks"][3], original["blocks"][3])
         self.assertEqual(updated["blocks"][2]["audio"]["media"], "attach://full_track")
