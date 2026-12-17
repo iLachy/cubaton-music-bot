@@ -58,45 +58,62 @@ class PreviewAuditTests(unittest.TestCase):
     @patch("preview_audio_audit._validate_audio", return_value={"http_status": 200, "bytes_validacion": 5000})
     @patch("preview_audio_audit._apple_candidates")
     @patch("preview_audio_audit._json_get")
-    def test_apple_music_has_priority(self, get_json, apple, validate):
-        get_json.return_value = {"isrc": "USABC2600001", "duration": 180}
-        apple.return_value = ([{"preview_url": "https://apple.test/a.m4a", "score": 0.99, "isrc_match": True}], [])
+    def test_exact_deezer_track_preview_has_priority(self, get_json, apple, validate):
+        get_json.return_value = {
+            "isrc": "USABC2600001", "duration": 180,
+            "preview": "https://deezer.test/exact.mp3",
+            "title": "Cancion 0", "artist": {"name": "Artista Uno"},
+        }
         result = audit.audit_track(make_track())
         self.assertEqual(result["estado"], "preview_validado")
-        self.assertEqual(result["fuente_preview"], "Apple Music")
-        self.assertEqual(result["deezer"]["portada"], "https://example.test/cover.jpg")
-        self.assertFalse(validate.call_args.args[1].startswith("http://"))
+        self.assertEqual(result["fuente_preview"], "Deezer")
+        self.assertEqual(result["deezer_preview"]["candidatos"][0]["coincidencia"], "ID Deezer exacto")
+        apple.assert_not_called()
+        validate.assert_called_once_with(unittest.mock.ANY, "https://deezer.test/exact.mp3")
 
     @patch("preview_audio_audit._validate_audio", return_value={"http_status": 200, "bytes_validacion": 5000})
-    @patch("preview_audio_audit._deezer_candidates", return_value=([{"preview_url": "https://deezer.test/a.mp3"}], []))
-    @patch("preview_audio_audit._apple_candidates", return_value=([], []))
-    @patch("preview_audio_audit._json_get", return_value={"isrc": "", "duration": 180})
-    def test_deezer_is_fallback_when_apple_has_no_match(self, get_json, apple, deezer, validate):
+    @patch("preview_audio_audit._apple_candidates", return_value=(
+        [{"preview_url": "https://apple.test/a.m4a", "score": 0.99, "isrc_match": True}], []
+    ))
+    @patch("preview_audio_audit._json_get", return_value={"isrc": "USABC2600001", "duration": 180})
+    def test_apple_music_is_fallback_when_exact_deezer_preview_is_missing(self, get_json, apple, validate):
         result = audit.audit_track(make_track())
-        self.assertEqual(result["fuente_preview"], "Deezer")
+        self.assertEqual(result["fuente_preview"], "Apple Music")
         self.assertEqual(result["estado"], "preview_validado")
-        deezer.assert_called_once()
+        apple.assert_called_once()
+        validate.assert_called_once_with(unittest.mock.ANY, "https://apple.test/a.m4a")
 
-    @patch("preview_audio_audit._validate_audio", return_value={"http_status": 200})
-    @patch("preview_audio_audit._deezer_candidates", return_value=([], []))
+    @patch("preview_audio_audit._validate_audio", side_effect=[ValueError("not audio"), {"http_status": 200}])
+    @patch("preview_audio_audit._apple_candidates", return_value=(
+        [{"preview_url": "https://apple.test/a.m4a", "score": 0.99, "isrc_match": True}], []
+    ))
+    @patch("preview_audio_audit._json_get", return_value={
+        "isrc": "USABC2600001", "duration": 180, "preview": "https://deezer.test/bad.mp3"
+    })
+    def test_invalid_deezer_preview_falls_back_to_apple(self, get_json, apple, validate):
+        result = audit.audit_track(make_track())
+        self.assertEqual(result["fuente_preview"], "Apple Music")
+        self.assertEqual(result["estado"], "preview_validado")
+        self.assertIn("not audio", result["validacion_audio"].get("error", ""))
+
+    @patch("preview_audio_audit._validate_audio")
     @patch("preview_audio_audit._apple_candidates", return_value=(
         [{"preview_url": "https://apple.test/a.m4a", "score": 0.91},
          {"preview_url": "https://apple.test/b.m4a", "score": 0.90}], []
     ))
     @patch("preview_audio_audit._json_get", return_value={"isrc": "", "duration": 180})
-    def test_ambiguous_apple_match_falls_back_to_deezer(self, get_json, apple, deezer, validate):
+    def test_ambiguous_apple_fallback_is_not_selected(self, get_json, apple, validate):
         result = audit.audit_track(make_track())
         self.assertEqual(result["apple_music"]["estado"], "ambiguo")
         self.assertEqual(result["estado"], "coincidencia_ambigua")
-        deezer.assert_called_once()
         validate.assert_not_called()
 
     @patch("preview_audio_audit._validate_audio", side_effect=ValueError("not audio"))
-    @patch("preview_audio_audit._apple_candidates", return_value=(
-        [{"preview_url": "https://apple.test/a.m4a", "score": 0.99, "isrc_match": True}], []
-    ))
-    @patch("preview_audio_audit._json_get", return_value={"isrc": "USABC2600001", "duration": 180})
-    def test_invalid_preview_url_is_not_reported_as_valid(self, get_json, apple, validate):
+    @patch("preview_audio_audit._apple_candidates", return_value=([], []))
+    @patch("preview_audio_audit._json_get", return_value={
+        "isrc": "USABC2600001", "duration": 180, "preview": "https://deezer.test/bad.mp3"
+    })
+    def test_invalid_deezer_preview_is_not_reported_as_valid(self, get_json, apple, validate):
         result = audit.audit_track(make_track())
         self.assertEqual(result["estado"], "preview_url_invalida")
         self.assertIn("error", result["validacion_audio"])
