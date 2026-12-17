@@ -21,7 +21,7 @@ if str(REPOSITORY_ROOT) not in sys.path:
 import requests
 
 from release_link_resolver import resolver_enlace_ytmusic
-from ytmusic_audio import descargar_audio_ytmusic
+from ytmusic_audio import AudioSourceAccessBlocked, descargar_audio_ytmusic
 
 DEEZER_TRACK_ID_DEFAULT = "4292497112"
 EXPECTED_ISRC = "PYC842613617"
@@ -146,7 +146,10 @@ def main() -> None:
     ytm_url, score = _resolve_youtube_music(track)
 
     with tempfile.TemporaryDirectory(prefix="cubaton-full-audio-") as temp_dir:
-        audio = descargar_audio_ytmusic(ytm_url, Path(temp_dir))
+        try:
+            audio = descargar_audio_ytmusic(ytm_url, Path(temp_dir))
+        except AudioSourceAccessBlocked as error:
+            raise SystemExit(str(error)) from error
         if audio["duration_seconds"] < 60:
             raise RuntimeError("El archivo parece un preview; se cancela el envío.")
         if audio["format"] != "mp3" or audio["filesize_bytes"] <= 0:
