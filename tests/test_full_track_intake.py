@@ -83,6 +83,14 @@ class FullTrackIntakeMatchingTests(unittest.TestCase):
             "no_match",
         )
 
+    def test_publication_without_a_sent_preview_is_ignored(self):
+        no_preview = record()
+        no_preview[1]["preview"]["status"] = "not_available"
+        self.assertEqual(
+            match_submitted_audio(self.audio, [no_preview])["status"],
+            "no_match",
+        )
+
     def test_insufficient_metadata_is_rejected(self):
         self.assertEqual(
             match_submitted_audio({"title": "El Carrito"}, [record()])["status"],
