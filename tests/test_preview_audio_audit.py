@@ -94,7 +94,7 @@ class PreviewAuditTests(unittest.TestCase):
         result = audit.audit_track(make_track())
         self.assertEqual(result["fuente_preview"], "Apple Music")
         self.assertEqual(result["estado"], "preview_validado")
-        self.assertIn("not audio", result["validacion_audio"].get("error", ""))
+        self.assertIn("not audio", result["deezer_preview"]["errores"][0])
 
     @patch("preview_audio_audit._validate_audio")
     @patch("preview_audio_audit._apple_candidates", return_value=(

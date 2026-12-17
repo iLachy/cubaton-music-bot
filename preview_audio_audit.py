@@ -227,6 +227,7 @@ def audit_track(track: dict[str, Any], session: requests.Session | None = None) 
             return base
         except Exception as exc:
             deezer_validation_error = f"{type(exc).__name__}: {exc}"
+            base["deezer_preview"]["errores"] = [deezer_validation_error]
             base["validacion_audio"] = {"error": deezer_validation_error}
     else:
         base["deezer_preview"] = {
