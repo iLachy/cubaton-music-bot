@@ -5,6 +5,8 @@ from unittest.mock import patch
 
 from ytmusic_audio import (
     AudioDownloadError,
+    AudioSourceAccessBlocked,
+    _es_bloqueo_de_acceso,
     _validar_duracion,
     validar_url_ytmusic,
 )
@@ -28,6 +30,17 @@ class YTMusicAudioTests(unittest.TestCase):
         self.assertFalse(validar_url_ytmusic(
             "https://music.youtube.com/watch?v=abc&v=def"
         ))
+
+    def test_detects_youtube_bot_challenge(self):
+        error = RuntimeError("Sign in to confirm you're not a bot")
+        self.assertTrue(_es_bloqueo_de_acceso(error))
+
+    def test_does_not_misclassify_generic_download_errors(self):
+        error = RuntimeError("HTTP 503: Service Unavailable")
+        self.assertFalse(_es_bloqueo_de_acceso(error))
+
+    def test_access_blocked_is_a_download_error(self):
+        self.assertTrue(issubclass(AudioSourceAccessBlocked, AudioDownloadError))
 
     def test_duration_requires_full_track(self):
         with self.assertRaises(AudioDownloadError):

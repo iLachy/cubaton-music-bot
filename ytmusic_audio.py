@@ -20,6 +20,23 @@ class AudioDownloadError(RuntimeError):
     """La descarga no pudo producir un archivo de audio válido."""
 
 
+class AudioSourceAccessBlocked(AudioDownloadError):
+    """La plataforma exige autenticación o bloquea el acceso automatizado."""
+
+
+def _es_bloqueo_de_acceso(error: Exception) -> bool:
+    """Detecta mensajes explícitos de challenge/autenticación, sin sortearlos."""
+    message = str(error).casefold()
+    markers = (
+        "sign in to confirm",
+        "confirm you're not a bot",
+        "not a bot",
+        "login required",
+        "authentication required",
+    )
+    return any(marker in message for marker in markers)
+
+
 def validar_url_ytmusic(url: str) -> bool:
     """Acepta únicamente URLs de reproducción de YouTube/YouTube Music."""
     if not isinstance(url, str) or not url.strip():
@@ -107,6 +124,12 @@ def descargar_audio_ytmusic(
     except AudioDownloadError:
         raise
     except Exception as error:
+        if _es_bloqueo_de_acceso(error):
+            raise AudioSourceAccessBlocked(
+                "SOURCE_ACCESS_BLOCKED: YouTube exige autenticación o bloqueó "
+                "el acceso automatizado. No se reintentará ni se usarán cookies "
+                "o mecanismos para eludir el control."
+            ) from error
         raise AudioDownloadError(f"yt-dlp no pudo obtener el audio: {error}") from error
 
     if not isinstance(info, dict):
