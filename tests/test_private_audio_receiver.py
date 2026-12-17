@@ -4,6 +4,7 @@ from pathlib import Path
 
 from private_audio_receiver import (
     _authorized_private_message,
+    _load_publication_records,
     _mp3_attachment,
     format_match_reply,
 )
@@ -53,6 +54,24 @@ class PrivateAudioReceiverTests(unittest.TestCase):
                 }
             })
         )
+
+    def test_loads_existing_legacy_publication_state_read_only(self):
+        state = {
+            "songs": {
+                "song-1": {
+                    "song_data": {"titulo": "Song"},
+                    "preview": {"status": "sent", "message_id": 123},
+                }
+            }
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "telegram_messages.json"
+            path.write_text(__import__("json").dumps(state), encoding="utf-8")
+            before = path.read_bytes()
+            records = _load_publication_records(path)
+            after = path.read_bytes()
+        self.assertEqual(records[0][0], "song-1")
+        self.assertEqual(before, after)
 
     def test_unique_match_reply_explicitly_says_no_edit(self):
         message = format_match_reply({
