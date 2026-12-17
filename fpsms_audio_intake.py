@@ -251,13 +251,16 @@ class AudioIntakeService:
             cover, preview = song.get("cover"), song.get("preview")
             if not isinstance(cover, dict) or not isinstance(preview, dict):
                 continue
-            if cover.get("status") != "sent" or preview.get("status") != "sent":
+            rich_message = song.get("rich_message")
+            has_sent_preview = preview.get("status") == "sent"
+            rich_without_preview = preview.get("status") == "not_available" and isinstance(rich_message, dict) and isinstance(rich_message.get("blocks"), list)
+            if cover.get("status") != "sent" or not (has_sent_preview or rich_without_preview):
                 continue
             record = {
                 "song_data": song["song_data"],
                 "cover": cover,
                 "preview": preview,
-                "rich_message": song.get("rich_message"),
+                "rich_message": rich_message,
             }
             try:
                 detect_publication_format(record)
@@ -320,9 +323,10 @@ class AudioIntakeService:
             raise IntakeError("No se ha validado el canal de destino.")
         song = record["song_data"]
         fmt = detect_publication_format(record)
+        message_id = record["cover"]["message_id"] if fmt == "rich" and record["preview"].get("status") == "not_available" else record["preview"]["message_id"]
         common = {
             "chat_id": self._target_chat_id,
-            "message_id": record["preview"]["message_id"],
+            "message_id": message_id,
             "title": str(song.get("titulo") or ""),
             "artists": str(song.get("artistas") or ""),
             "duration_seconds": metadata["duration_seconds"],
@@ -408,7 +412,11 @@ class AudioIntakeService:
                 "Audio recibido y analizado.\n"
                 f"Coincidencia única: {match['match']['title']} — {match['match']['artists']}\n"
                 f"Formato actualizado: {fmt}\n"
-                "El preview fue sustituido y el pie cambió a «Audio oficial».",
+                (
+                    "El audio oficial se integró en el Rich Message original."
+                    if fmt == "rich" and record["preview"].get("status") == "not_available"
+                    else "El preview fue sustituido y el pie cambió a «Audio oficial»."
+                ),
             )
         except (requests.RequestException, MutagenError, AudioReplacementError, ValueError, OSError, IntakeError) as error:
             log.exception("No se pudo procesar el audio recibido.")
