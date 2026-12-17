@@ -1,0 +1,54 @@
+name: Cubaton Music - Receptor privado de audio
+
+on:
+  workflow_dispatch:
+    inputs:
+      duration_minutes:
+        description: "Tiempo durante el que el bot recibirá MP3 (1–30 minutos)"
+        required: true
+        default: "10"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cubaton-private-audio-receiver
+  cancel-in-progress: false
+
+jobs:
+  receive-private-audio:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Configure Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Install receiver dependencies
+        run: python -m pip install "requests==2.34.2" "mutagen>=1.47,<2"
+
+      - name: Validate private receiver configuration
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_PRIVATE_INTAKE_USER_ID: ${{ secrets.TELEGRAM_PRIVATE_INTAKE_USER_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$TELEGRAM_BOT_TOKEN"
+          test -n "$TELEGRAM_PRIVATE_INTAKE_USER_ID"
+          python -m py_compile private_audio_receiver.py full_track_intake.py
+
+      - name: Listen for private MP3 submissions
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_PRIVATE_INTAKE_USER_ID: ${{ secrets.TELEGRAM_PRIVATE_INTAKE_USER_ID }}
+        run: |
+          set -euo pipefail
+          python private_audio_receiver.py --duration-minutes "${{ inputs.duration_minutes }}"
