@@ -63,7 +63,10 @@ class RichReplacementPayloadTests(unittest.TestCase):
     def test_changes_only_audio_block_and_caption(self):
         original = {
             "blocks": [
-                {"type": "photo", "photo": {"type": "photo", "media": "attach://cover"}},
+                {"type": "photo", "photo": [
+                    {"file_id": "cover-file-small", "width": 100, "height": 100},
+                    {"file_id": "cover-file-large", "width": 1000, "height": 1000},
+                ]},
                 {"type": "pullquote", "text": "🎵 Track"},
                 {
                     "type": "audio",
