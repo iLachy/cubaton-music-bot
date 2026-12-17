@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from fpsms_audio_intake import AudioIntakeService, intake_enabled
 
@@ -73,17 +74,17 @@ class FpsmsAudioIntakeTests(unittest.TestCase):
         store = FakeStore()
         service, calls = self.make_service(store)
         state = service._load_state()
-        service._handle_update(
-            {"callback_query": {
-                "id": "callback-1",
-                "from": {"id": 12345},
-                "data": "audio_intake_start",
-                "message": {"chat": {"type": "private", "id": 12345}},
-            }},
-            state,
-        )
-        self.assertGreater(state["active_until"], 0)
-        self.assertEqual(state["active_until"] - state["active_until"] // 600 * 600, state["active_until"] % 600)
+        with patch("fpsms_audio_intake.time.time", return_value=1000):
+            service._handle_update(
+                {"callback_query": {
+                    "id": "callback-1",
+                    "from": {"id": 12345},
+                    "data": "audio_intake_start",
+                    "message": {"chat": {"type": "private", "id": 12345}},
+                }},
+                state,
+            )
+        self.assertEqual(state["active_until"], 1600)
         self.assertEqual(state["active_user_id"], 12345)
         self.assertEqual(store.documents["telegram_audio_intake"]["active_until"], state["active_until"])
         self.assertTrue(any(call[0] == "answerCallbackQuery" for call in calls))
