@@ -1,0 +1,105 @@
+import json
+import unittest
+
+from telegram_audio_replacement import (
+    AudioReplacementError,
+    build_legacy_edit_request,
+    build_rich_edit_request,
+    detect_publication_format,
+)
+
+
+class PublicationFormatTests(unittest.TestCase):
+    def test_distinct_ids_are_legacy(self):
+        self.assertEqual(detect_publication_format({
+            "cover": {"status": "sent", "message_id": 10},
+            "preview": {"status": "sent", "message_id": 11},
+        }), "legacy")
+
+    def test_same_id_is_rich(self):
+        self.assertEqual(detect_publication_format({
+            "cover": {"status": "sent", "message_id": 10},
+            "preview": {"status": "sent", "message_id": 10},
+        }), "rich")
+
+    def test_unknown_or_unconfirmed_records_fail_closed(self):
+        for record in (
+            {},
+            {"cover": {"status": "sent", "message_id": 10}, "preview": {"status": "unknown", "message_id": 11}},
+            {"cover": {"status": "sent", "message_id": 10}, "preview": {"status": "sent", "message_id": None}},
+        ):
+            with self.subTest(record=record), self.assertRaises(AudioReplacementError):
+                detect_publication_format(record)
+
+
+class LegacyReplacementPayloadTests(unittest.TestCase):
+    def test_replaces_audio_caption_and_keeps_existing_keyboard_untouched(self):
+        request = build_legacy_edit_request(
+            chat_id=-100123,
+            message_id=77,
+            title="Track",
+            artists="Artist",
+            duration_seconds=188,
+            audio_bytes=b"mp3-data",
+        )
+        media = json.loads(request["data"]["media"])
+        self.assertEqual(request["method"], "editMessageMedia")
+        self.assertEqual(media["type"], "audio")
+        self.assertEqual(media["media"], "attach://full_track")
+        self.assertEqual(media["caption"], "Audio oficial")
+        self.assertEqual(media["duration"], 188)
+        self.assertNotIn("reply_markup", request["data"])
+        self.assertEqual(request["files"]["full_track"][1], b"mp3-data")
+
+    def test_rejects_invalid_audio(self):
+        with self.assertRaises(AudioReplacementError):
+            build_legacy_edit_request(
+                chat_id=-100123, message_id=77, title="Track", artists="Artist",
+                duration_seconds=188, audio_bytes=b"",
+            )
+
+
+class RichReplacementPayloadTests(unittest.TestCase):
+    def test_changes_only_audio_block_and_caption(self):
+        original = {
+            "blocks": [
+                {"type": "photo", "photo": {"type": "photo", "media": "attach://cover"}},
+                {"type": "pullquote", "text": "🎵 Track"},
+                {
+                    "type": "audio",
+                    "audio": {"type": "audio", "media": "attach://audio", "title": "Track", "performer": "Artist", "duration": 30},
+                    "caption": {"text": {"type": "subscript", "text": {"type": "superscript", "text": "Preview oficial"}}},
+                },
+                {"type": "buttons", "align": "center", "buttons": [{"text": "Deezer", "url": "https://deezer.com"}]},
+            ]
+        }
+        request = build_rich_edit_request(
+            chat_id=-100123, message_id=77, rich_message=original,
+            title="Track", artists="Artist", duration_seconds=188,
+            audio_bytes=b"full-mp3",
+        )
+        updated = json.loads(request["data"]["rich_message"])
+        self.assertEqual(request["method"], "editMessageText")
+        self.assertEqual(updated["blocks"][0], original["blocks"][0])
+        self.assertEqual(updated["blocks"][1], original["blocks"][1])
+        self.assertEqual(updated["blocks"][3], original["blocks"][3])
+        self.assertEqual(updated["blocks"][2]["audio"]["media"], "attach://full_track")
+        self.assertEqual(updated["blocks"][2]["audio"]["duration"], 188)
+        self.assertEqual(
+            updated["blocks"][2]["caption"]["text"]["text"]["text"],
+            "Audio oficial",
+        )
+        self.assertIn("Preview oficial", json.dumps(original, ensure_ascii=False))
+
+    def test_rejects_missing_or_multiple_audio_blocks(self):
+        for rich_message in ({"blocks": []}, {"blocks": [{"type": "audio"}, {"type": "audio"}]}):
+            with self.subTest(rich_message=rich_message), self.assertRaises(AudioReplacementError):
+                build_rich_edit_request(
+                    chat_id=-100123, message_id=77, rich_message=rich_message,
+                    title="Track", artists="Artist", duration_seconds=188,
+                    audio_bytes=b"full-mp3",
+                )
+
+
+if __name__ == "__main__":
+    unittest.main()
