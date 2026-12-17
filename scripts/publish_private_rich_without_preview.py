@@ -52,7 +52,7 @@ def _write_registry(song_key: str, song: dict, message_id: int | None, rich_mess
 def main() -> None:
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     track_id = os.environ.get("RICH_DEEZER_TRACK_ID", "").strip()
-    if not token or not re.fullmatch(r"\\d{1,12}", track_id):
+    if not token or not re.fullmatch(r"\d{1,12}", track_id):
         raise RuntimeError("Falta el token o el Deezer Track ID no es válido.")
     if os.environ.get("CONFIRM_PRIVATE_TEST", "").lower() != "true":
         raise RuntimeError("Falta confirmación explícita de publicación privada.")
