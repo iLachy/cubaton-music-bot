@@ -170,6 +170,7 @@ def _deezer_candidates(session: requests.Session, track: dict[str, Any], duratio
 
 
 def audit_track(track: dict[str, Any], session: requests.Session | None = None) -> dict[str, Any]:
+    """Audita primero el preview del ID Deezer exacto; Apple Music es respaldo."""
     session = session or requests.Session()
     track_id = str(track["deezer_track_id"])
     base = {
@@ -182,6 +183,7 @@ def audit_track(track: dict[str, Any], session: requests.Session | None = None) 
         "apple_music": {"estado": "no_consultado", "candidatos": [], "errores": []},
         "deezer_preview": {"estado": "no_consultado", "candidatos": [], "errores": []},
     }
+
     try:
         detail = _json_get(session, f"{DEEZER_API}/track/{track_id}")
         isrc = normalize_isrc(detail.get("isrc"))
@@ -193,15 +195,52 @@ def audit_track(track: dict[str, Any], session: requests.Session | None = None) 
             "isrc": isrc or None, "duracion_segundos": duration or None,
         }
     except Exception as exc:
+        detail = {}
         isrc, duration = "", 0
         base["deezer_enriquecimiento"] = {"error": f"{type(exc).__name__}: {exc}"}
 
+    direct_preview = detail.get("preview")
+    deezer_validation_error = None
+    if isinstance(direct_preview, str) and direct_preview.strip():
+        candidate = {
+            "track_id": track_id,
+            "titulo": detail.get("title") or track.get("titulo"),
+            "artista": (detail.get("artist") or {}).get("name"),
+            "album": (detail.get("album") or {}).get("title"),
+            "duracion_segundos": duration or None,
+            "preview_url": direct_preview.strip(),
+            "deezer_url": detail.get("link"),
+            "coincidencia": "ID Deezer exacto",
+        }
+        base["deezer_preview"] = {
+            "estado": "coincidencia", "candidatos": [candidate], "errores": [],
+        }
+        try:
+            validation = _validate_audio(session, candidate["preview_url"])
+            base.update({
+                "estado": "preview_validado",
+                "fuente_preview": "Deezer",
+                "preview_url": candidate["preview_url"],
+                "candidato_seleccionado": candidate,
+                "validacion_audio": validation,
+            })
+            return base
+        except Exception as exc:
+            deezer_validation_error = f"{type(exc).__name__}: {exc}"
+            base["deezer_preview"]["errores"] = [deezer_validation_error]
+            base["validacion_audio"] = {"error": deezer_validation_error}
+    else:
+        base["deezer_preview"] = {
+            "estado": "sin_preview", "candidatos": [], "errores": [],
+        }
+
+    # Apple Music solo se consulta cuando el preview exacto de Deezer falta
+    # o no supera la validación de descarga/contenido.
     apple, apple_errors = _apple_candidates(track, isrc, duration)
     base["apple_music"] = {
         "estado": "coincidencia" if apple else ("error" if apple_errors else "sin_preview_coincidente"),
         "candidatos": apple[:10], "errores": apple_errors,
     }
-    chosen = None
     if apple:
         top = apple[0]
         second = apple[1] if len(apple) > 1 else None
@@ -209,89 +248,28 @@ def audit_track(track: dict[str, Any], session: requests.Session | None = None) 
         if second and margin < APPLE_MARGIN and not top.get("isrc_match"):
             base["apple_music"]["estado"] = "ambiguo"
         else:
-            chosen = ("Apple Music", top["preview_url"], top)
-    if chosen is None:
-        deezer, deezer_errors = _deezer_candidates(session, track, duration)
-        base["deezer_preview"] = {
-            "estado": "coincidencia" if deezer else ("error" if deezer_errors else "sin_preview_coincidente"),
-            "candidatos": deezer[:10], "errores": deezer_errors,
-        }
-        if len(deezer) == 1:
-            chosen = ("Deezer", deezer[0]["preview_url"], deezer[0])
-        elif len(deezer) > 1:
-            best = deezer[0]
-            second = deezer[1]
-            if best.get("duration_delta_segundos") != second.get("duration_delta_segundos"):
-                chosen = ("Deezer", best["preview_url"], best)
-            else:
-                base["deezer_preview"]["estado"] = "ambiguo"
-
-    if chosen:
-        source, url, candidate = chosen
-        try:
-            validation = _validate_audio(session, url)
-            base.update({
-                "estado": "preview_validado",
-                "fuente_preview": source,
-                "preview_url": url,
-                "candidato_seleccionado": candidate,
-                "validacion_audio": validation,
-            })
-        except Exception as exc:
-            base["validacion_audio"] = {"error": f"{type(exc).__name__}: {exc}"}
-            # Si el recurso de Apple falla al descargarse/validarse, intentar Deezer.
-            if source == "Apple Music":
-                deezer, deezer_errors = _deezer_candidates(session, track, duration)
-                base["deezer_preview"] = {
-                    "estado": "coincidencia" if deezer else ("error" if deezer_errors else "sin_preview_coincidente"),
-                    "candidatos": deezer[:10], "errores": deezer_errors,
-                }
-                if len(deezer) == 1:
-                    fallback = deezer[0]
-                elif len(deezer) > 1 and deezer[0].get("duration_delta_segundos") != deezer[1].get("duration_delta_segundos"):
-                    fallback = deezer[0]
-                else:
-                    fallback = None
-                if fallback:
-                    try:
-                        fallback_validation = _validate_audio(session, fallback["preview_url"])
-                        base.update({
-                            "estado": "preview_validado",
-                            "fuente_preview": "Deezer",
-                            "preview_url": fallback["preview_url"],
-                            "candidato_seleccionado": fallback,
-                            "validacion_audio": fallback_validation,
-                        })
-                    except Exception as fallback_exc:
-                        base.update({
-                            "estado": "preview_url_invalida",
-                            "fuente_preview": "Deezer",
-                            "preview_url": fallback["preview_url"],
-                            "candidato_seleccionado": fallback,
-                            "validacion_audio": {"error": f"{type(fallback_exc).__name__}: {fallback_exc}"},
-                        })
-                else:
-                    base.update({
-                        "estado": "preview_url_invalida",
-                        "fuente_preview": source,
-                        "preview_url": url,
-                        "candidato_seleccionado": candidate,
-                    })
-            else:
+            try:
+                validation = _validate_audio(session, top["preview_url"])
                 base.update({
-                    "estado": "preview_url_invalida",
-                    "fuente_preview": source,
-                    "preview_url": url,
-                    "candidato_seleccionado": candidate,
+                    "estado": "preview_validado",
+                    "fuente_preview": "Apple Music",
+                    "preview_url": top["preview_url"],
+                    "candidato_seleccionado": top,
+                    "validacion_audio": validation,
                 })
-    elif base["apple_music"]["estado"] == "error" and base["deezer_preview"]["estado"] == "error":
+                return base
+            except Exception as exc:
+                base["validacion_audio"] = {"error": f"{type(exc).__name__}: {exc}"}
+
+    if base["apple_music"]["estado"] == "error" and base["deezer_preview"]["estado"] == "sin_preview" and not deezer_validation_error:
         base["estado"] = "error"
-    elif base["apple_music"]["estado"] == "ambiguo" or base["deezer_preview"]["estado"] == "ambiguo":
+    elif base["apple_music"]["estado"] == "ambiguo":
         base["estado"] = "coincidencia_ambigua"
+    elif deezer_validation_error or base["apple_music"]["estado"] == "coincidencia":
+        base["estado"] = "preview_url_invalida"
     else:
         base["estado"] = "sin_preview"
     return base
-
 
 def run_audit(input_path: Path, output_dir: Path, pause_seconds: float = 0.25) -> dict[str, Any]:
     tracks = load_tracks(input_path)
@@ -308,9 +286,9 @@ def run_audit(input_path: Path, output_dir: Path, pause_seconds: float = 0.25) -
         "generado_utc": datetime.now(timezone.utc).isoformat(),
         "fuente": str(input_path),
         "reglas": {
-            "prioridad": "Apple Music primero; Deezer solo si Apple no ofrece una coincidencia fiable con preview.",
+            "prioridad": "Preview del ID Deezer exacto primero; Apple Music solo si falta o no valida el preview de Deezer.",
             "coincidencia_apple": f"versión compatible, score >= {MATCH_THRESHOLD}, artista >= 0.50 o ISRC exacto; margen mínimo {APPLE_MARGIN} salvo ISRC exacto.",
-            "coincidencia_deezer": "título casi exacto, crédito de artista compatible, versión compatible y duración a no más de 15 s cuando esté disponible; varias coincidencias equivalentes se marcan ambiguas.",
+            "coincidencia_deezer": "consulta directa del ID exacto de track incluido en el informe; no se hacen búsquedas aproximadas en Deezer.",
             "validacion": "descarga temporal del preview; exige HTTPS, respuesta HTTP correcta, contenido > 1 KB y MIME/firma de audio.",
             "seguridad": "no importa bot.py/config.py; no accede a Telegram ni a archivos de estado/configuración de producción; no modifica metadatos Deezer.",
         },
