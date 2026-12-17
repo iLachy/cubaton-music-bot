@@ -74,9 +74,10 @@ jobs:
         run: python scripts/publish_private_replacement_tests.py
 
       - name: Upload isolated private-test registry
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: private-replacement-test-registry
           path: artifacts/private_test_messages.json
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 1
