@@ -79,6 +79,12 @@ def main() -> None:
     if any(isinstance(block, dict) and block.get("type") == "audio" for block in rich.get("blocks", [])):
         raise RuntimeError("La publicación de prueba contiene un bloque de audio inesperado.")
 
+    key = f"private-rich-no-preview-{track_id}"
+    # Persist a pending record before the Telegram side effect. If the request
+    # times out after Telegram accepted it, the artifact still documents the
+    # attempted publication without authorizing an edit.
+    _write_registry(key, song, None, None)
+
     filename = "cover.jpg" if mime == "image/jpeg" else "cover.png"
     stream = BytesIO(cover)
     try:
@@ -96,12 +102,15 @@ def main() -> None:
     if not isinstance(result, dict) or not isinstance(result.get("message_id"), int):
         raise RuntimeError(f"Telegram no confirmó la publicación: {str(payload)[:1000]}")
     returned = result.get("rich_message")
+    # Record the confirmed Telegram message_id immediately, even if Telegram's
+    # returned Rich Message shape is incomplete. Such a record remains
+    # non-editable until a valid layout is persisted below.
+    _write_registry(key, song, result["message_id"], returned if isinstance(returned, dict) else None)
     if not isinstance(returned, dict) or not isinstance(returned.get("blocks"), list):
-        raise RuntimeError("Telegram no devolvió la estructura Rich Message; no se puede registrar un objetivo seguro.")
+        raise RuntimeError("Telegram no devolvió la estructura Rich Message; el mensaje quedó registrado sin autorización de edición.")
     if any(isinstance(block, dict) and block.get("type") == "audio" for block in returned["blocks"]):
-        raise RuntimeError("Telegram devolvió un bloque de audio inesperado; no se registrará como caso sin preview.")
+        raise RuntimeError("Telegram devolvió un bloque de audio inesperado; el mensaje quedó registrado sin autorización de edición.")
 
-    key = f"private-rich-no-preview-{track_id}"
     _write_registry(key, song, result["message_id"], returned)
     print(f"Canal privado validado: {destination.get('title', '(sin título)')}")
     print(f"Rich Message SIN preview: {song['titulo']} — {song['artistas']}; message_id={result['message_id']}")
