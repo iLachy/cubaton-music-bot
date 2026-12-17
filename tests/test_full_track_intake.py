@@ -83,13 +83,18 @@ class FullTrackIntakeMatchingTests(unittest.TestCase):
             "no_match",
         )
 
-    def test_publication_without_a_sent_preview_is_ignored(self):
+    def test_rich_publication_without_preview_matches_original_message(self):
+        no_preview = record(message_id=321)
+        no_preview[1]["preview"] = {"status": "not_available", "message_id": None}
+        no_preview[1]["rich_message"] = {"blocks": [{"type": "photo"}]}
+        result = match_submitted_audio(self.audio, [no_preview])
+        self.assertEqual(result["status"], "matched")
+        self.assertEqual(result["match"]["message_id"], 321)
+
+    def test_publication_without_preview_and_without_rich_structure_is_ignored(self):
         no_preview = record()
-        no_preview[1]["preview"]["status"] = "not_available"
-        self.assertEqual(
-            match_submitted_audio(self.audio, [no_preview])["status"],
-            "no_match",
-        )
+        no_preview[1]["preview"] = {"status": "not_available", "message_id": None}
+        self.assertEqual(match_submitted_audio(self.audio, [no_preview])["status"], "no_match")
 
     def test_insufficient_metadata_is_rejected(self):
         self.assertEqual(
