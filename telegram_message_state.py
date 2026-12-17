@@ -286,6 +286,7 @@ class TelegramMessageState:
         message_id: int,
         *,
         has_preview: bool,
+        rich_message: dict[str, Any] | None = None,
     ) -> None:
         """Registra en una sola escritura que ambos bloques están en el mismo mensaje."""
         if not isinstance(message_id, int) or message_id <= 0:
@@ -307,6 +308,10 @@ class TelegramMessageState:
                 sent_at=None,
                 error="El Rich Message se publicó sin preview.",
             )
+        if rich_message is not None:
+            if not isinstance(rich_message, dict) or not isinstance(rich_message.get("blocks"), list):
+                raise ValueError("rich_message debe contener una lista de bloques.")
+            self.data["songs"][song_key]["rich_message"] = rich_message
         self.data["songs"][song_key]["updated_at"] = now
         self._save()
 

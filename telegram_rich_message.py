@@ -269,8 +269,12 @@ def send_rich_message(
         if message_id <= 0:
             raise RuntimeError("Telegram no devolvió un message_id válido.")
 
+        returned_rich_message = payload.get("result", {}).get("rich_message")
         publication_state.mark_rich_message_sent(
-            song_key, message_id, has_preview=has_preview
+            song_key,
+            message_id,
+            has_preview=has_preview,
+            rich_message=returned_rich_message if isinstance(returned_rich_message, dict) else None,
         )
         mode = "con preview" if has_preview else "sin preview"
         print(f"Rich Message B enviado en un solo mensaje ({mode}).")
