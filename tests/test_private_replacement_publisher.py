@@ -18,6 +18,12 @@ class PrivateReplacementPublisherTests(unittest.TestCase):
         self.assertEqual(record["preview"]["message_id"], 102)
         self.assertNotIn("rich_message", record)
 
+    def test_partial_legacy_send_is_recorded_but_not_matchable(self):
+        record = _record({"titulo": "Canción propia"}, 101, None)
+        self.assertEqual(record["cover"]["status"], "sent")
+        self.assertEqual(record["preview"]["status"], "pending")
+        self.assertIsNone(record["preview"]["message_id"])
+
     def test_song_data_keeps_isrc_and_track_duration(self):
         track = {
             "id": 123456,
