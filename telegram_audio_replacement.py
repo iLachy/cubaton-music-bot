@@ -129,6 +129,38 @@ def build_rich_edit_request(
         raise AudioReplacementError("Rich Message inválido.")
 
     updated = copy.deepcopy(rich_message)
+    # Message.rich_message returns output RichBlockPhoto.photo as PhotoSize[].
+    # InputRichBlockPhoto instead requires InputMediaPhoto, so reuse a stable
+    # Telegram file_id from the returned photo sizes when preparing an edit.
+    for block in updated["blocks"]:
+        if not isinstance(block, dict) or block.get("type") != "photo":
+            continue
+        photo = block.get("photo")
+        if isinstance(photo, list):
+            reusable = [
+                item for item in photo
+                if isinstance(item, dict) and isinstance(item.get("file_id"), str) and item.get("file_id")
+            ]
+            if not reusable:
+                raise AudioReplacementError("La portada Rich Message no tiene un file_id reutilizable.")
+            selected = max(
+                reusable,
+                key=lambda item: (
+                    int(item.get("width") or 0) * int(item.get("height") or 0),
+                    int(item.get("file_size") or 0),
+                ),
+            )
+            block["photo"] = {
+                "type": "photo",
+                "media": selected["file_id"],
+            }
+        elif isinstance(photo, dict):
+            media = photo.get("media")
+            if not isinstance(media, str) or media.startswith("attach://"):
+                raise AudioReplacementError("La portada Rich Message no tiene un medio reutilizable.")
+        else:
+            raise AudioReplacementError("El bloque de portada Rich Message es inválido.")
+
     audio_blocks = [block for block in updated["blocks"] if isinstance(block, dict) and block.get("type") == "audio"]
     if len(audio_blocks) != 1:
         raise AudioReplacementError("Se esperaba exactamente un bloque de audio.")
