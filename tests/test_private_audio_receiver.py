@@ -112,6 +112,25 @@ class PrivateAudioReceiverTests(unittest.TestCase):
         self.assertEqual(updated["blocks"][2], record["rich_message"]["blocks"][2])
         self.assertIn("Audio oficial", json.dumps(updated["blocks"][1]["caption"]))
 
+    def test_builds_rich_edit_for_record_without_preview_using_cover_message(self):
+        record = private_record(cover_id=321, preview_id=None, rich=True)
+        record["preview"] = {"status": "not_available", "message_id": None}
+        record["rich_message"]["blocks"] = [
+            record["rich_message"]["blocks"][0],
+            record["rich_message"]["blocks"][2],
+        ]
+        request = build_edit_request(
+            record, audio_bytes=b"ID3" + b"x" * 100,
+            metadata={"duration_seconds": 180},
+        )
+        self.assertEqual(request["method"], "editMessageText")
+        self.assertEqual(request["data"]["chat_id"], PRIVATE_TEST_CHAT_ID)
+        self.assertEqual(request["data"]["message_id"], 321)
+        updated = json.loads(request["data"]["rich_message"])
+        self.assertEqual(updated["blocks"][0]["photo"]["media"], "photo-file")
+        self.assertEqual(updated["blocks"][-1]["type"], "audio")
+        self.assertIn("Audio oficial", json.dumps(updated["blocks"][-1]["caption"]))
+
     def test_rejects_record_with_production_destination(self):
         record = private_record()
         record["chat_id"] = "@Cubaton_Music"

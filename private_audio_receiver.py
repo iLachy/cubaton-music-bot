@@ -213,7 +213,14 @@ def build_edit_request(
     duration = metadata.get("duration_seconds")
     publication_format = detect_publication_format(record)
     preview = record["preview"]
-    message_id = preview["message_id"]
+    # A Rich Message without a preview has only the cover message_id.
+    # For Rich Messages with a preview, both IDs identify the same message;
+    # legacy publications still target their separate preview message.
+    message_id = (
+        record["cover"]["message_id"]
+        if publication_format == "rich" and preview.get("status") == "not_available"
+        else preview["message_id"]
+    )
 
     common = {
         "chat_id": PRIVATE_TEST_CHAT_ID,
