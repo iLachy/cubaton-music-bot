@@ -1,0 +1,179 @@
+name: Ten-song recognition benchmark (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_live:
+        description: "Habilitar llamadas reales a ACRCloud y AudD (10 canciones)"
+        required: true
+        type: boolean
+        default: false
+      confirm_live:
+        description: "Confirmación adicional del consumo de hasta 10 solicitudes por proveedor"
+        required: true
+        type: boolean
+        default: false
+      expected_count:
+        description: "Escribe exactamente 10 para confirmar el tamaño del lote en modo real"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ten-song-recognition-benchmark
+  cancel-in-progress: false
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Install benchmark dependencies
+        run: |
+          python -m pip install -r recognition-benchmark/requirements-benchmark.txt
+          sudo apt-get update
+          sudo apt-get install --yes ffmpeg
+
+      - name: Refresh approved previews
+        continue-on-error: true
+        run: |
+          python -m pip install requests==2.34.2
+          python preview_url_refresher.py \
+            --manifest publication/manifiesto-publicacion-51-canciones-con-previews.csv \
+            --output-dir preview-refresh-output
+
+      - name: Build ten-song manifest and enforce live confirmations
+        env:
+          RUN_LIVE: ${{ inputs.run_live }}
+          CONFIRM_LIVE: ${{ inputs.confirm_live }}
+          EXPECTED_COUNT: ${{ inputs.expected_count }}
+        run: |
+          python - <<'PY'
+          import csv, os
+          from pathlib import Path
+
+          source = Path("preview-refresh-output/manifiesto-51-previews-renovados.csv")
+          if not source.is_file():
+              raise SystemExit("No existe el manifiesto renovado; se detiene sin llamadas.")
+          with source.open(encoding="utf-8-sig", newline="") as handle:
+              rows = list(csv.DictReader(handle))
+
+          # Excluye la canción ya usada en la prueba individual (orden 1).
+          valid = [
+              row for row in rows
+              if row.get("preview_refresco_estado") == "preview_refrescado_validado"
+              and row.get("preview_url", "").startswith("https://")
+              and row.get("orden_publicacion", "").strip() != "1"
+              and row.get("preview_candidato_artista", "").strip()
+          ]
+          selected = valid[:10]
+          if len(selected) != 10:
+              raise SystemExit(
+                  f"Se requieren 10 previews técnicamente validados y distintos; solo hay {len(selected)}. "
+                  "No se harán llamadas de reconocimiento."
+              )
+
+          run_live = os.environ["RUN_LIVE"].lower() == "true"
+          confirm_live = os.environ["CONFIRM_LIVE"].lower() == "true"
+          if run_live and not confirm_live:
+              raise SystemExit("Modo real bloqueado: confirm_live debe ser true.")
+          if run_live and os.environ.get("EXPECTED_COUNT", "").strip() != "10":
+              raise SystemExit("Modo real bloqueado: expected_count debe ser exactamente 10.")
+
+          fields = [
+              "orden_publicacion", "fecha_lanzamiento", "titulo", "preview_url",
+              "preview_candidato_artista", "preview_candidato_titulo", "preview_candidato_isrc"
+          ]
+          output = Path("recognition-benchmark/ten-song-manifest.csv")
+          with output.open("w", encoding="utf-8", newline="") as handle:
+              writer = csv.DictWriter(handle, fieldnames=fields)
+              writer.writeheader()
+              for row in selected:
+                  writer.writerow({
+                      "orden_publicacion": row["orden_publicacion"],
+                      "fecha_lanzamiento": row.get("fecha_lanzamiento", ""),
+                      "titulo": row.get("titulo", ""),
+                      "preview_url": row["preview_url"],
+                      "preview_candidato_artista": row.get("preview_candidato_artista", ""),
+                      "preview_candidato_titulo": row.get("preview_candidato_titulo", "") or row.get("titulo", ""),
+                      "preview_candidato_isrc": row.get("preview_candidato_isrc", ""),
+                  })
+
+          print("Lote seleccionado (10 canciones):")
+          for row in selected:
+              print(f"- {row['orden_publicacion']}: {row['titulo']} — {row['preview_candidato_artista']}")
+          print("La referencia procede de metadatos del candidato del preview; no es ground truth acústico independiente.")
+          PY
+
+      - name: Initialize AudD ledger with the prior one-song attempt
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          ledger = {
+              "version": 1,
+              "audd_attempts": 1,
+              "audd": {
+                  "1": {
+                      "state": "completed",
+                      "note": "Intento realizado en el benchmark individual anterior; no repetir.",
+                  }
+              },
+          }
+          Path("recognition-benchmark/audd-usage-ledger.json").write_text(
+              json.dumps(ledger, ensure_ascii=False, indent=2) + "\n",
+              encoding="utf-8",
+          )
+          PY
+
+      - name: Safe dry run (no recognition API calls)
+        if: ${{ inputs.run_live != true }}
+        working-directory: recognition-benchmark
+        run: |
+          python recognition_benchmark.py \
+            --manifest ten-song-manifest.csv \
+            --providers acrcloud,audd \
+            --limit 10 \
+            --audd-cap 300
+
+      - name: Live recognition (two explicit confirmations required)
+        if: ${{ inputs.run_live == true && inputs.confirm_live == true }}
+        working-directory: recognition-benchmark
+        env:
+          ACRCLOUD_ACCESS_KEY: ${{ secrets.ACRCLOUD_ACCESS_KEY }}
+          ACRCLOUD_ACCESS_SECRET: ${{ secrets.ACRCLOUD_ACCESS_SECRET }}
+          ACRCLOUD_HOST: ${{ secrets.ACRCLOUD_HOST }}
+          AUDD_API_TOKEN: ${{ secrets.AUDD_API_TOKEN }}
+        run: |
+          python recognition_benchmark.py \
+            --manifest ten-song-manifest.csv \
+            --providers acrcloud,audd \
+            --limit 10 \
+            --audd-cap 300 \
+            --live --confirm-live
+
+      - name: Upload private ten-song benchmark report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ten-song-recognition-results
+          path: |
+            preview-refresh-output/preview-refresh-report.json
+            preview-refresh-output/manifiesto-51-previews-renovados.csv
+            recognition-benchmark/ten-song-manifest.csv
+            recognition-benchmark/benchmark-results.json
+            recognition-benchmark/audd-usage-ledger.json
+          if-no-files-found: warn
+          retention-days: 7
