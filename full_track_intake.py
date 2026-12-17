@@ -117,11 +117,20 @@ def match_submitted_audio(
         if isrc and candidate_isrc and isrc != candidate_isrc:
             continue
 
+        cover_step = record.get("cover")
         preview_step = record.get("preview")
-        if not isinstance(preview_step, dict) or preview_step.get("status") != "sent":
+        if not isinstance(cover_step, dict) or cover_step.get("status") != "sent" or not isinstance(preview_step, dict):
             continue
-        message_id = preview_step.get("message_id")
-        if not isinstance(message_id, int) or message_id <= 0:
+        if preview_step.get("status") == "not_available":
+            rich_message = record.get("rich_message")
+            if not isinstance(rich_message, dict) or not isinstance(rich_message.get("blocks"), list):
+                continue
+            message_id = cover_step.get("message_id")
+        elif preview_step.get("status") == "sent":
+            message_id = preview_step.get("message_id")
+        else:
+            continue
+        if isinstance(message_id, bool) or not isinstance(message_id, int) or message_id <= 0:
             continue
 
         matches.append({
