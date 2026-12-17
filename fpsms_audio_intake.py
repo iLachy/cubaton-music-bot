@@ -493,10 +493,13 @@ def start_audio_intake_thread() -> threading.Thread | None:
     if not intake_enabled(os.environ.get("FPSMS_ENABLE_AUDIO_INTAKE")):
         return None
     service = AudioIntakeService()
-    thread = threading.Thread(
-        target=service.run_forever,
-        name="telegram-audio-intake",
-        daemon=True,
-    )
+
+    def run() -> None:
+        try:
+            service.run_forever()
+        except Exception:
+            log.exception("El listener de recepción de audio se detuvo; no se modificó la configuración de Telegram.")
+
+    thread = threading.Thread(target=run, name="telegram-audio-intake", daemon=True)
     thread.start()
     return thread
