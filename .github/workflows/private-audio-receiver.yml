@@ -52,6 +52,31 @@ jobs:
           test -n "$TELEGRAM_PRIVATE_INTAKE_USER_ID"
           python -m py_compile private_audio_receiver.py full_track_intake.py telegram_audio_replacement.py
 
+      - name: Verify source run belongs to the approved private publisher
+        env:
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" \
+            -o "$RUNNER_TEMP/source-run.json"
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          run = json.loads(Path("$RUNNER_TEMP/source-run.json").read_text())
+          expected_workflow_id = 457619207
+          if run.get("workflow_id") != expected_workflow_id:
+              raise SystemExit("El run_id no pertenece al publicador privado autorizado.")
+          if run.get("event") != "workflow_dispatch" or run.get("conclusion") != "success":
+              raise SystemExit("La ejecución de origen no terminó correctamente por workflow_dispatch.")
+          if run.get("head_branch") != "main" or run.get("repository", {}).get("full_name") != "iLachy/cubaton-music-bot":
+              raise SystemExit("La ejecución de origen no pertenece a main en este repositorio.")
+          print("Ejecución de origen verificada.")
+          PY
+
       - name: Download isolated registry from the selected publisher run
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
