@@ -11,7 +11,6 @@ from copy import deepcopy
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 
-from youtube_music_search import search_youtube_music
 
 
 # La diferencia mínima evita elegir arbitrariamente entre dos grabaciones
@@ -102,7 +101,14 @@ def resolver_enlace_ytmusic(
         resultado["resolucion_ytmusic"] = "datos_insuficientes"
         return resultado
 
-    buscador = buscar or search_youtube_music
+    if buscar is None:
+        # Keep imports of this resolver lightweight for Deezer-only workflows.
+        # ytmusicapi is needed only when an actual YTM lookup is requested.
+        from youtube_music_search import search_youtube_music
+
+        buscador = search_youtube_music
+    else:
+        buscador = buscar
     try:
         respuesta = buscador(
             titulo,
