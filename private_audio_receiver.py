@@ -47,7 +47,11 @@ def _api_call(
     response.raise_for_status()
     body = response.json()
     if not isinstance(body, dict) or body.get("ok") is not True:
-        description = body.get("description", "respuesta no válida") if isinstance(body, dict) else "respuesta no válida"
+        description = (
+            body.get("description", "respuesta no válida")
+            if isinstance(body, dict)
+            else "respuesta no válida"
+        )
         raise TelegramAPIError(f"{method}: {description}")
     return body.get("result")
 
@@ -289,7 +293,7 @@ def process_update(
     chat_id = message["chat"]["id"]
     attachment = _mp3_attachment(message)
     if attachment is None:
-        if message.get("text", "").startswith("/start"):
+        if str(message.get("text") or "").startswith("/start"):
             _send_text(
                 session,
                 token,
@@ -319,7 +323,14 @@ def process_update(
         )
         result = match_submitted_audio(metadata, publication_records)
         _send_text(session, token, chat_id, format_match_reply(result))
-    except (requests.RequestException, TelegramAPIError, MutagenError, ValueError, OSError, RuntimeError) as error:
+    except (
+        requests.RequestException,
+        TelegramAPIError,
+        MutagenError,
+        ValueError,
+        OSError,
+        RuntimeError,
+    ) as error:
         _send_text(
             session,
             token,
