@@ -109,7 +109,7 @@ def _assets(track: dict) -> tuple[bytes, str, bytes, str, int]:
 
 
 def _legacy_publish(token: str, song: dict, cover: bytes, cover_mime: str,
-                    preview: bytes, preview_mime: str, preview_duration: int) -> dict:
+                    preview: bytes, preview_mime: str, preview_duration: int, on_cover_sent=None) -> dict:
     title = html.escape(song["titulo"])
     artists = html.escape(song["artistas"])
     album = html.escape(song["nombre_publicacion"])
@@ -137,6 +137,8 @@ def _legacy_publish(token: str, song: dict, cover: bytes, cover_mime: str,
         },
         files={"photo": (photo_name, BytesIO(cover), cover_mime)},
     )
+    if on_cover_sent is not None:
+        on_cover_sent(photo["message_id"])
     audio = _telegram(
         token,
         "sendAudio",
@@ -153,7 +155,7 @@ def _legacy_publish(token: str, song: dict, cover: bytes, cover_mime: str,
 
 
 def _rich_publish(token: str, song: dict, cover: bytes, cover_mime: str,
-                  preview: bytes, preview_mime: str, preview_duration: int) -> tuple[int, dict]:
+                  preview: bytes, preview_mime: str, preview_duration: int, on_message_sent=None) -> tuple[int, dict]:
     preview_data = {
         "bytes": preview,
         "extension": "mp3",
@@ -179,6 +181,8 @@ def _rich_publish(token: str, song: dict, cover: bytes, cover_mime: str,
         for _, stream, _ in files.values():
             stream.close()
     returned = result.get("rich_message")
+    if on_message_sent is not None:
+        on_message_sent(result["message_id"], returned)
     if not isinstance(returned, dict) or not isinstance(returned.get("blocks"), list):
         raise RuntimeError(
             "Telegram no devolvió el Rich Message completo; no se registrará "
@@ -187,19 +191,34 @@ def _rich_publish(token: str, song: dict, cover: bytes, cover_mime: str,
     return result["message_id"], returned
 
 
-def _record(song: dict, cover_id: int, preview_id: int,
+def _record(song: dict, cover_id: int | None, preview_id: int | None,
             rich_message: dict | None = None) -> dict:
     now = datetime.now(timezone.utc).isoformat()
     record = {
         "song_data": song,
-        "cover": {"status": "sent", "message_id": cover_id, "sent_at": now},
-        "preview": {"status": "sent", "message_id": preview_id, "sent_at": now},
+        "cover": {"status": "sent" if cover_id else "pending", "message_id": cover_id, "sent_at": now if cover_id else None},
+        "preview": {"status": "sent" if preview_id else "pending", "message_id": preview_id, "sent_at": now if preview_id else None},
         "private_test_only": True,
         "chat_id": int(TEST_CHAT_ID),
     }
     if rich_message is not None:
         record["rich_message"] = rich_message
     return record
+
+
+def _write_registry(songs: dict[str, dict]) -> Path:
+    state = {
+        "version": 1,
+        "channel": {"id": int(TEST_CHAT_ID), "kind": "private_test"},
+        "songs": songs,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    output = ROOT / "artifacts" / "private_test_messages.json"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    temporary = output.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+    temporary.replace(output)
+    return output
 
 
 def main() -> None:
@@ -231,25 +250,30 @@ def main() -> None:
     legacy_assets = _assets(legacy_track)
     rich_assets = _assets(rich_track)
 
-    legacy_ids = _legacy_publish(token, legacy_song, *legacy_assets)
-    rich_message_id, returned_rich = _rich_publish(token, rich_song, *rich_assets)
+    songs = {}
+    legacy_key = f"private-legacy-{legacy_id}"
+    rich_key = f"private-rich-{rich_id}"
 
-    state = {
-        "version": 1,
-        "channel": {"id": int(TEST_CHAT_ID), "kind": "private_test"},
-        "songs": {
-            f"private-legacy-{legacy_id}": _record(
-                legacy_song, legacy_ids["cover"], legacy_ids["preview"]
-            ),
-            f"private-rich-{rich_id}": _record(
-                rich_song, rich_message_id, rich_message_id, returned_rich
-            ),
-        },
-        "created_at": datetime.now(timezone.utc).isoformat(),
-    }
-    output = ROOT / "artifacts" / "private_test_messages.json"
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+    def record_legacy_cover(message_id: int) -> None:
+        songs[legacy_key] = _record(legacy_song, message_id, None)
+        _write_registry(songs)
+
+    legacy_ids = _legacy_publish(
+        token, legacy_song, *legacy_assets, on_cover_sent=record_legacy_cover
+    )
+    songs[legacy_key] = _record(legacy_song, legacy_ids["cover"], legacy_ids["preview"])
+    _write_registry(songs)
+
+    def record_rich_message(message_id: int, rich_message) -> None:
+        usable = rich_message if isinstance(rich_message, dict) and isinstance(rich_message.get("blocks"), list) else None
+        songs[rich_key] = _record(rich_song, message_id, message_id, usable)
+        _write_registry(songs)
+
+    rich_message_id, returned_rich = _rich_publish(
+        token, rich_song, *rich_assets, on_message_sent=record_rich_message
+    )
+    songs[rich_key] = _record(rich_song, rich_message_id, rich_message_id, returned_rich)
+    output = _write_registry(songs)
     print(f"Canal privado validado: {destination.get('title', '(sin título)')}")
     print(f"Legacy: {legacy_song['titulo']} — {legacy_song['artistas']}; "
           f"cover={legacy_ids['cover']}, preview={legacy_ids['preview']}")
