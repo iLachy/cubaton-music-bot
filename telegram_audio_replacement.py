@@ -1,0 +1,160 @@
+"""Pure payload builders for replacing official previews with full audio.
+
+No Telegram requests are made here. Callers must explicitly validate the target
+chat and publication record before invoking the Bot API.
+"""
+from __future__ import annotations
+
+import copy
+import json
+from typing import Any
+
+
+class AudioReplacementError(ValueError):
+    """The publication format or audio block cannot be identified safely."""
+
+
+def detect_publication_format(record: dict[str, Any]) -> str:
+    """Return 'legacy' or 'rich' only when persisted message IDs prove the type."""
+    if not isinstance(record, dict):
+        raise AudioReplacementError("Registro de publicación inválido.")
+
+    cover = record.get("cover")
+    preview = record.get("preview")
+    if not isinstance(cover, dict) or not isinstance(preview, dict):
+        raise AudioReplacementError("Faltan los pasos cover/preview.")
+
+    cover_id = cover.get("message_id")
+    preview_id = preview.get("message_id")
+    if (
+        cover.get("status") != "sent"
+        or preview.get("status") != "sent"
+        or isinstance(cover_id, bool)
+        or isinstance(preview_id, bool)
+        or not isinstance(cover_id, int)
+        or not isinstance(preview_id, int)
+        or cover_id <= 0
+        or preview_id <= 0
+    ):
+        raise AudioReplacementError("La publicación no tiene IDs confirmados.")
+
+    if cover_id == preview_id:
+        return "rich"
+    return "legacy"
+
+
+def _audio_media(
+    *,
+    title: str,
+    artists: str,
+    duration_seconds: int,
+    file_field: str,
+) -> dict[str, Any]:
+    if not title.strip() or not artists.strip():
+        raise AudioReplacementError("Faltan título o artistas.")
+    if isinstance(duration_seconds, bool) or not isinstance(duration_seconds, int) or duration_seconds <= 0:
+        raise AudioReplacementError("La duración debe ser un entero positivo.")
+    if not file_field or not file_field.replace("_", "").isalnum():
+        raise AudioReplacementError("Nombre de campo de archivo inválido.")
+    return {
+        "type": "audio",
+        "media": f"attach://{file_field}",
+        "title": title.strip(),
+        "performer": artists.strip(),
+        "duration": duration_seconds,
+    }
+
+
+def build_legacy_edit_request(
+    *,
+    chat_id: int | str,
+    message_id: int,
+    title: str,
+    artists: str,
+    duration_seconds: int,
+    audio_bytes: bytes,
+    filename: str = "audio-oficial.mp3",
+    mime_type: str = "audio/mpeg",
+    file_field: str = "full_track",
+) -> dict[str, Any]:
+    """Build editMessageMedia multipart fields for the legacy standalone audio."""
+    if not chat_id or isinstance(message_id, bool) or not isinstance(message_id, int) or message_id <= 0:
+        raise AudioReplacementError("Destino o message_id inválido.")
+    if not isinstance(audio_bytes, bytes) or not audio_bytes:
+        raise AudioReplacementError("El archivo de audio está vacío.")
+    if not filename.lower().endswith(".mp3") or mime_type != "audio/mpeg":
+        raise AudioReplacementError("El audio completo debe ser un MP3 válido.")
+
+    media = _audio_media(
+        title=title,
+        artists=artists,
+        duration_seconds=duration_seconds,
+        file_field=file_field,
+    )
+    media["caption"] = "Audio oficial"
+    return {
+        "method": "editMessageMedia",
+        "data": {
+            "chat_id": chat_id,
+            "message_id": message_id,
+            "media": json.dumps(media, ensure_ascii=False),
+        },
+        "files": {
+            file_field: (filename, audio_bytes, mime_type),
+        },
+    }
+
+
+def build_rich_edit_request(
+    *,
+    chat_id: int | str,
+    message_id: int,
+    rich_message: dict[str, Any],
+    title: str,
+    artists: str,
+    duration_seconds: int,
+    audio_bytes: bytes,
+    filename: str = "audio-oficial.mp3",
+    mime_type: str = "audio/mpeg",
+    file_field: str = "full_track",
+) -> dict[str, Any]:
+    """Build editMessageText request, changing only the existing audio block."""
+    if not chat_id or isinstance(message_id, bool) or not isinstance(message_id, int) or message_id <= 0:
+        raise AudioReplacementError("Destino o message_id inválido.")
+    if not isinstance(audio_bytes, bytes) or not audio_bytes:
+        raise AudioReplacementError("El archivo de audio está vacío.")
+    if not filename.lower().endswith(".mp3") or mime_type != "audio/mpeg":
+        raise AudioReplacementError("El audio completo debe ser un MP3 válido.")
+    if not isinstance(rich_message, dict) or not isinstance(rich_message.get("blocks"), list):
+        raise AudioReplacementError("Rich Message inválido.")
+
+    updated = copy.deepcopy(rich_message)
+    audio_blocks = [block for block in updated["blocks"] if isinstance(block, dict) and block.get("type") == "audio"]
+    if len(audio_blocks) != 1:
+        raise AudioReplacementError("Se esperaba exactamente un bloque de audio.")
+
+    block = audio_blocks[0]
+    block["audio"] = _audio_media(
+        title=title,
+        artists=artists,
+        duration_seconds=duration_seconds,
+        file_field=file_field,
+    )
+    block["caption"] = {
+        "text": {
+            "type": "subscript",
+            "text": {"type": "superscript", "text": "Audio oficial"},
+        }
+    }
+
+    return {
+        "method": "editMessageText",
+        "data": {
+            "chat_id": chat_id,
+            "message_id": message_id,
+            "rich_message": json.dumps(updated, ensure_ascii=False),
+        },
+        "files": {
+            file_field: (filename, audio_bytes, mime_type),
+        },
+    }
