@@ -49,6 +49,7 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_PRIVATE_INTAKE_USER_ID: ${{ secrets.TELEGRAM_PRIVATE_INTAKE_USER_ID }}
+          RECEIVER_DURATION_MINUTES: ${{ inputs.duration_minutes }}
         run: |
           set -euo pipefail
-          python private_audio_receiver.py --duration-minutes "${{ inputs.duration_minutes }}"
+          python private_audio_receiver.py --duration-minutes "$RECEIVER_DURATION_MINUTES"
