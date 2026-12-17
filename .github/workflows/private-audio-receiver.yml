@@ -69,9 +69,9 @@ jobs:
           import os
           from pathlib import Path
           run = json.loads(Path(os.environ["SOURCE_RUN_FILE"]).read_text())
-          expected_workflow_id = 457619207
-          if run.get("workflow_id") != expected_workflow_id:
-              raise SystemExit("El run_id no pertenece al publicador privado autorizado.")
+          approved_workflow_ids = {457619207, 458392561}
+          if run.get("workflow_id") not in approved_workflow_ids:
+              raise SystemExit("El run_id no pertenece a un publicador privado autorizado.")
           if run.get("event") != "workflow_dispatch" or run.get("conclusion") != "success":
               raise SystemExit("La ejecución de origen no terminó correctamente por workflow_dispatch.")
           if run.get("head_branch") != "main" or run.get("repository", {}).get("full_name") != "iLachy/cubaton-music-bot":
