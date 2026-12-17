@@ -26,21 +26,18 @@ def detect_publication_format(record: dict[str, Any]) -> str:
 
     cover_id = cover.get("message_id")
     preview_id = preview.get("message_id")
-    if (
-        cover.get("status") != "sent"
-        or preview.get("status") != "sent"
-        or isinstance(cover_id, bool)
-        or isinstance(preview_id, bool)
-        or not isinstance(cover_id, int)
-        or not isinstance(preview_id, int)
-        or cover_id <= 0
-        or preview_id <= 0
-    ):
-        raise AudioReplacementError("La publicación no tiene IDs confirmados.")
+    if cover.get("status") != "sent" or isinstance(cover_id, bool) or not isinstance(cover_id, int) or cover_id <= 0:
+        raise AudioReplacementError("La portada no tiene un ID confirmado.")
 
-    if cover_id == preview_id:
+    if preview.get("status") == "not_available":
+        rich_message = record.get("rich_message")
+        if not isinstance(rich_message, dict) or not isinstance(rich_message.get("blocks"), list):
+            raise AudioReplacementError("No se puede confirmar un Rich Message sin preview.")
         return "rich"
-    return "legacy"
+
+    if preview.get("status") != "sent" or isinstance(preview_id, bool) or not isinstance(preview_id, int) or preview_id <= 0:
+        raise AudioReplacementError("La publicación no tiene IDs confirmados.")
+    return "rich" if cover_id == preview_id else "legacy"
 
 
 def _audio_media(
@@ -162,22 +159,28 @@ def build_rich_edit_request(
             raise AudioReplacementError("El bloque de portada Rich Message es inválido.")
 
     audio_blocks = [block for block in updated["blocks"] if isinstance(block, dict) and block.get("type") == "audio"]
-    if len(audio_blocks) != 1:
-        raise AudioReplacementError("Se esperaba exactamente un bloque de audio.")
+    if len(audio_blocks) > 1:
+        raise AudioReplacementError("Se esperaba como máximo un bloque de audio.")
 
-    block = audio_blocks[0]
-    block["audio"] = _audio_media(
-        title=title,
-        artists=artists,
-        duration_seconds=duration_seconds,
-        file_field=file_field,
-    )
-    block["caption"] = {
-        "text": {
-            "type": "subscript",
-            "text": {"type": "superscript", "text": "Audio oficial"},
-        }
+    audio_block = {
+        "type": "audio",
+        "audio": _audio_media(
+            title=title,
+            artists=artists,
+            duration_seconds=duration_seconds,
+            file_field=file_field,
+        ),
+        "caption": {
+            "text": {
+                "type": "subscript",
+                "text": {"type": "superscript", "text": "Audio oficial"},
+            }
+        },
     }
+    if audio_blocks:
+        updated["blocks"][updated["blocks"].index(audio_blocks[0])] = audio_block
+    else:
+        updated["blocks"].append(audio_block)
 
     return {
         "method": "editMessageText",
