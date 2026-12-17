@@ -353,7 +353,15 @@ def process_update(
         ):
             raise ValueError("El archivo no contiene una cabecera MP3 válida.")
         edit_request = build_edit_request(record, audio_bytes=audio_bytes, metadata=metadata)
-        _edit_message(session, token, edit_request)
+        edited_message = _edit_message(session, token, edit_request)
+        expected_message_id = edit_request["data"]["message_id"]
+        edited_chat = edited_message.get("chat")
+        if (
+            edited_message.get("message_id") != expected_message_id
+            or not isinstance(edited_chat, dict)
+            or edited_chat.get("id") != PRIVATE_TEST_CHAT_ID
+        ):
+            raise TelegramAPIError("Telegram devolvió un mensaje editado distinto del destino privado esperado.")
         publication_format = detect_publication_format(record)
         _send_text(
             session, token, intake_chat_id,
