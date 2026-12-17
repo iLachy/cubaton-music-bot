@@ -22,6 +22,13 @@ class PublicationFormatTests(unittest.TestCase):
             "preview": {"status": "sent", "message_id": 10},
         }), "rich")
 
+    def test_rich_without_preview_is_supported_when_structure_is_saved(self):
+        self.assertEqual(detect_publication_format({
+            "cover": {"status": "sent", "message_id": 12},
+            "preview": {"status": "not_available", "message_id": None},
+            "rich_message": {"blocks": [{"type": "photo"}]},
+        }), "rich")
+
     def test_unknown_or_unconfirmed_records_fail_closed(self):
         for record in (
             {},
@@ -132,8 +139,27 @@ class RichReplacementPayloadTests(unittest.TestCase):
                 audio_bytes=b"full-mp3",
             )
 
-    def test_rejects_missing_or_multiple_audio_blocks(self):
-        for rich_message in ({"blocks": []}, {"blocks": [{"type": "audio"}, {"type": "audio"}]}):
+    def test_inserts_audio_block_when_rich_message_has_no_preview(self):
+        original = {
+            "blocks": [
+                {"type": "photo", "photo": [{"file_id": "cover-file", "width": 800, "height": 800}]},
+                {"type": "pullquote", "text": "🎵 Track"},
+                {"type": "buttons", "buttons": [{"text": "Deezer", "url": "https://deezer.com"}]},
+            ]
+        }
+        request = build_rich_edit_request(
+            chat_id=-100123, message_id=77, rich_message=original,
+            title="Track", artists="Artist", duration_seconds=188,
+            audio_bytes=b"full-mp3",
+        )
+        updated = json.loads(request["data"]["rich_message"])
+        self.assertEqual([b["type"] for b in updated["blocks"]], ["photo", "pullquote", "buttons", "audio"])
+        self.assertEqual(updated["blocks"][-1]["audio"]["media"], "attach://full_track")
+        self.assertEqual(updated["blocks"][-1]["caption"]["text"]["text"]["text"], "Audio oficial")
+        self.assertEqual(original["blocks"][-1]["type"], "buttons")
+
+    def test_rejects_multiple_audio_blocks(self):
+        for rich_message in ({"blocks": [{"type": "audio"}, {"type": "audio"}]},):
             with self.subTest(rich_message=rich_message), self.assertRaises(AudioReplacementError):
                 build_rich_edit_request(
                     chat_id=-100123, message_id=77, rich_message=rich_message,
