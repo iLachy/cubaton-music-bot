@@ -8,8 +8,15 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 import tempfile
 from pathlib import Path
+
+# Executing this file by path sets sys.path[0] to scripts/, not the repository root.
+# Add the root explicitly so the existing top-level resolver modules are importable.
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
 
 import requests
 
