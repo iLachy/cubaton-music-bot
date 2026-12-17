@@ -1,0 +1,39 @@
+name: Private full-track audio test
+
+on:
+  workflow_dispatch:
+    inputs:
+      authorize_distribution:
+        description: "Confirmo que tengo autorización para descargar y distribuir esta grabación."
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  private-test:
+    if: ${{ inputs.authorize_distribution == true }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg
+      - name: Install Python dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+      - name: Resolve, download and send full audio to private test channel
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          AUDIO_DISTRIBUTION_AUTHORIZED: ${{ inputs.authorize_distribution }}
+          DEEZER_TRACK_ID: "4292497112"
+        run: python scripts/test_full_audio_private_channel.py
