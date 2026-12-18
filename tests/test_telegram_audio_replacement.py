@@ -168,6 +168,34 @@ class RichReplacementPayloadTests(unittest.TestCase):
         self.assertEqual(updated["blocks"][8], original["blocks"][7])
         self.assertEqual(original["blocks"][-1]["type"], "buttons")
 
+    def test_reconstructed_cover_attachment_is_included_as_multipart_file(self):
+        original = {
+            "blocks": [
+                {"type": "photo", "photo": {"type": "photo", "media": "attach://cover"}},
+                {"type": "pullquote", "text": "🎵 Track"},
+                {"type": "divider"},
+            ]
+        }
+        cover_file = ("cover.jpg", b"jpeg-data", "image/jpeg")
+        request = build_rich_edit_request(
+            chat_id=-100123, message_id=77, rich_message=original,
+            title="Track", artists="Artist", duration_seconds=188,
+            audio_bytes=b"full-mp3", cover_file=cover_file,
+        )
+        updated = json.loads(request["data"]["rich_message"])
+        self.assertEqual(updated["blocks"][0]["photo"]["media"], "attach://cover")
+        self.assertEqual(request["files"]["cover"], cover_file)
+        self.assertEqual(request["files"]["full_track"][1], b"full-mp3")
+
+    def test_reconstructed_cover_requires_valid_upload(self):
+        original = {"blocks": [{"type": "photo", "photo": {"type": "photo", "media": "attach://cover"}}]}
+        with self.assertRaises(AudioReplacementError):
+            build_rich_edit_request(
+                chat_id=-100123, message_id=77, rich_message=original,
+                title="Track", artists="Artist", duration_seconds=188,
+                audio_bytes=b"full-mp3",
+            )
+
     def test_rejects_multiple_audio_blocks(self):
         for rich_message in ({"blocks": [{"type": "audio"}, {"type": "audio"}]},):
             with self.subTest(rich_message=rich_message), self.assertRaises(AudioReplacementError):
