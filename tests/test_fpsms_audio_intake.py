@@ -148,6 +148,78 @@ class FpsmsAudioIntakeTests(unittest.TestCase):
         self.assertEqual(recovered["songs"]["song-1"]["status"], "unknown")
         self.assertIn("revisión manual", recovered["songs"]["song-1"]["error"])
 
+    def test_reconstructs_missing_rich_snapshot_when_preview_and_cover_share_id(self):
+        song = {
+            "titulo": "Track",
+            "artistas": "Artist",
+            "nombre_publicacion": "Album",
+            "duracion_segundos": 188,
+            "fecha_lanzamiento_deezer": "2026-12-01",
+            "deezer_url": "https://www.deezer.com/track/123",
+            "portada_url": "https://example.com/cover.jpg",
+        }
+        store = FakeStore({
+            "telegram_messages": {
+                "version": 1,
+                "songs": {
+                    "song-1": {
+                        "song_data": song,
+                        "cover": {"status": "sent", "message_id": 456},
+                        "preview": {"status": "sent", "message_id": 456},
+                    }
+                },
+            }
+        })
+        service, _ = self.make_service(store)
+        records = service._publication_records()
+        self.assertEqual(len(records), 1)
+        rich = records[0][1]["rich_message"]
+        self.assertTrue(any(block.get("type") == "audio" for block in rich["blocks"]))
+        self.assertEqual(rich["blocks"][0]["photo"]["media"], "attach://cover")
+        saved = store.documents["telegram_messages"]["songs"]["song-1"]
+        self.assertEqual(saved["rich_message"], rich)
+        self.assertIn("rich_message_recovered_at", saved)
+
+    def test_reconstructs_no_preview_rich_only_with_explicit_format_marker(self):
+        song = {
+            "titulo": "Track",
+            "artistas": "Artist",
+            "nombre_publicacion": "Single",
+            "duracion_segundos": 188,
+            "portada_url": "https://example.com/cover.jpg",
+        }
+        store = FakeStore({
+            "telegram_messages": {
+                "version": 1,
+                "songs": {
+                    "rich": {
+                        "song_data": song,
+                        "publication_format": "rich",
+                        "cover": {"status": "sent", "message_id": 456},
+                        "preview": {"status": "not_available", "message_id": None},
+                    },
+                    "ambiguous-legacy": {
+                        "song_data": song,
+                        "cover": {"status": "sent", "message_id": 457},
+                        "preview": {"status": "not_available", "message_id": None},
+                    },
+                },
+            }
+        })
+        service, _ = self.make_service(store)
+        records = service._publication_records()
+        self.assertEqual([key for key, _ in records], ["rich"])
+        rich = records[0][1]["rich_message"]
+        self.assertFalse(any(block.get("type") == "audio" for block in rich["blocks"]))
+        self.assertEqual(
+            store.documents["telegram_messages"]["songs"]["rich"]["rich_message"],
+            rich,
+        )
+        self.assertNotIn(
+            "rich_message",
+            store.documents["telegram_messages"]["songs"]["ambiguous-legacy"],
+        )
+
     def test_stop_command_deactivates_session(self):
         service, calls = self.make_service()
         state = service._load_state()

@@ -266,6 +266,7 @@ class TelegramMessageState:
                 f"No se puede adjuntar preview: estado {preview.get('status')}."
             )
         now = _now()
+        self.data["songs"][song_key]["publication_format"] = "rich"
         cover.update(status="sending", started_at=now, error=None)
         if has_preview:
             preview.update(status="sending", started_at=now, error=None)
@@ -292,6 +293,7 @@ class TelegramMessageState:
         if not isinstance(message_id, int) or message_id <= 0:
             raise ValueError("message_id debe ser un entero positivo.")
         now = _now()
+        self.data["songs"][song_key]["publication_format"] = "rich"
         cover = self.get_step(song_key, "cover")
         preview = self.get_step(song_key, "preview")
         cover.update(

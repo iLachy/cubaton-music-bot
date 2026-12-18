@@ -24,6 +24,7 @@ class RichMessageStateTests(unittest.TestCase):
 
     def test_rich_message_with_audio_records_same_message_id_for_both_steps(self):
         self.state.mark_rich_message_sending(self.key, has_preview=True)
+        self.assertEqual(self.state.get_song(self.key)["publication_format"], "rich")
         self.assertEqual(self.state.get_step(self.key, "cover")["status"], "sending")
         self.assertEqual(self.state.get_step(self.key, "preview")["status"], "sending")
 
@@ -37,6 +38,7 @@ class RichMessageStateTests(unittest.TestCase):
         self.assertEqual(self.state.get_step(self.key, "preview")["status"], "not_available")
 
         self.state.mark_rich_message_sent(self.key, 701, has_preview=False)
+        self.assertEqual(self.state.get_song(self.key)["publication_format"], "rich")
         self.assertEqual(self.state.get_step(self.key, "cover")["message_id"], 701)
         self.assertEqual(self.state.get_step(self.key, "preview")["status"], "not_available")
         self.assertTrue(self.state.is_song_complete(self.key))
