@@ -110,6 +110,40 @@ class FpsmsAudioIntakeTests(unittest.TestCase):
         self.assertFalse(reserved_again)
         self.assertEqual(status, "unknown")
 
+    def test_retries_only_known_rich_failure_that_happened_before_telegram_edit(self):
+        store = FakeStore()
+        service, _ = self.make_service(store)
+        service._reserve_replacement(
+            "song-1", chat_id=-100123, message_id=456, update_id=99
+        )
+        from fpsms_audio_intake import PRE_EDIT_RICH_ERROR
+        service._mark_replacement_unknown("song-1", RuntimeError(PRE_EDIT_RICH_ERROR))
+
+        reserved, status = service._reserve_replacement(
+            "song-1",
+            chat_id=-100123,
+            message_id=456,
+            update_id=100,
+            allow_known_pre_edit_retry=True,
+        )
+        self.assertTrue(reserved)
+        self.assertIsNone(status)
+        entry = store.documents["telegram_audio_replacements"]["songs"]["song-1"]
+        self.assertEqual(entry["status"], "processing")
+        self.assertEqual(entry["message_id"], 456)
+
+        # A different message is never eligible for this narrow recovery path.
+        service._mark_replacement_unknown("song-1", RuntimeError("timeout"))
+        reserved, status = service._reserve_replacement(
+            "song-1",
+            chat_id=-100123,
+            message_id=456,
+            update_id=101,
+            allow_known_pre_edit_retry=True,
+        )
+        self.assertFalse(reserved)
+        self.assertEqual(status, "unknown")
+
     def test_completed_rich_replacement_persists_snapshot_and_is_idempotent(self):
         import json
         store = FakeStore()
