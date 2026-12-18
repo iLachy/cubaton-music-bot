@@ -89,6 +89,65 @@ class FpsmsAudioIntakeTests(unittest.TestCase):
         self.assertEqual(store.documents["telegram_audio_intake"]["active_until"], state["active_until"])
         self.assertTrue(any(call[0] == "answerCallbackQuery" for call in calls))
 
+    def test_replacement_reservation_blocks_duplicate_and_unknown_edits(self):
+        store = FakeStore()
+        service, _ = self.make_service(store)
+        reserved, status = service._reserve_replacement(
+            "song-1", chat_id=-100123, message_id=456, update_id=99
+        )
+        self.assertTrue(reserved)
+        self.assertIsNone(status)
+        reserved_again, status = service._reserve_replacement(
+            "song-1", chat_id=-100123, message_id=456, update_id=100
+        )
+        self.assertFalse(reserved_again)
+        self.assertEqual(status, "processing")
+
+        service._mark_replacement_unknown("song-1", RuntimeError("timeout"))
+        reserved_again, status = service._reserve_replacement(
+            "song-1", chat_id=-100123, message_id=456, update_id=101
+        )
+        self.assertFalse(reserved_again)
+        self.assertEqual(status, "unknown")
+
+    def test_completed_rich_replacement_persists_snapshot_and_is_idempotent(self):
+        import json
+        store = FakeStore()
+        service, _ = self.make_service(store)
+        service._reserve_replacement(
+            "song-1", chat_id=-100123, message_id=456, update_id=99
+        )
+        rich_message = {"blocks": [{"type": "photo"}, {"type": "audio"}, {"type": "buttons"}]}
+        request = {"data": {"rich_message": json.dumps(rich_message)}}
+        service._complete_replacement(
+            "song-1",
+            publication_format="rich",
+            request=request,
+            chat_id=-100123,
+            message_id=456,
+            update_id=99,
+        )
+        saved = store.documents["telegram_audio_replacements"]["songs"]["song-1"]
+        self.assertEqual(saved["status"], "completed")
+        self.assertEqual(saved["rich_message"], rich_message)
+        reserved, status = service._reserve_replacement(
+            "song-1", chat_id=-100123, message_id=456, update_id=100
+        )
+        self.assertFalse(reserved)
+        self.assertEqual(status, "completed")
+
+    def test_interrupted_processing_state_recovers_as_unknown(self):
+        store = FakeStore({
+            "telegram_audio_replacements": {
+                "version": 1,
+                "songs": {"song-1": {"status": "processing"}},
+            }
+        })
+        service, _ = self.make_service(store)
+        recovered = service._load_replacement_state(recover_interrupted=True)
+        self.assertEqual(recovered["songs"]["song-1"]["status"], "unknown")
+        self.assertIn("revisión manual", recovered["songs"]["song-1"]["error"])
+
     def test_stop_command_deactivates_session(self):
         service, calls = self.make_service()
         state = service._load_state()

@@ -34,11 +34,14 @@ def _normalise_title(value: Any) -> str:
 
 def _normalise_artists(value: Any) -> str:
     if isinstance(value, (list, tuple, set)):
-        values = [str(item).strip() for item in value if str(item).strip()]
-        text = ", ".join(values)
+        raw_values = [str(item).strip() for item in value if str(item).strip()]
     else:
-        text = str(value or "")
-    return _normalise_text(text)
+        raw_text = str(value or "")
+        raw_values = re.split(r"\s*(?:,|&)\s*", raw_text)
+    # Artist order and the common comma/ampersand separator are presentation
+    # details; compare exact normalized artist names as an unordered set.
+    normalized = sorted({_normalise_text(item) for item in raw_values if _normalise_text(item)})
+    return " & ".join(normalized)
 
 
 def _positive_duration(value: Any) -> int | None:
