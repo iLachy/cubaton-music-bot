@@ -601,7 +601,7 @@ class AudioIntakeService:
                 "Audio recibido y analizado.\n"
                 f"Coincidencia única: {match['match']['title']} — {match['match']['artists']}\n"
                 f"Formato actualizado: {fmt}\n"
-                (
+                + (
                     "El audio oficial se integró en el Rich Message original."
                     if fmt == "rich" and record["preview"].get("status") == "not_available"
                     else "El preview fue sustituido y el pie cambió a «Audio oficial»."
