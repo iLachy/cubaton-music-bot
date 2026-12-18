@@ -144,7 +144,12 @@ class RichReplacementPayloadTests(unittest.TestCase):
             "blocks": [
                 {"type": "photo", "photo": [{"file_id": "cover-file", "width": 800, "height": 800}]},
                 {"type": "pullquote", "text": "🎵 Track"},
+                {"type": "divider"},
+                {"type": "paragraph", "text": "Editorial metadata"},
+                {"type": "divider"},
                 {"type": "buttons", "buttons": [{"text": "Deezer", "url": "https://deezer.com"}]},
+                {"type": "divider"},
+                {"type": "buttons", "buttons": [{"text": "Cubaton Music", "url": "https://t.me/Cubaton_Music"}]},
             ]
         }
         request = build_rich_edit_request(
@@ -153,9 +158,14 @@ class RichReplacementPayloadTests(unittest.TestCase):
             audio_bytes=b"full-mp3",
         )
         updated = json.loads(request["data"]["rich_message"])
-        self.assertEqual([b["type"] for b in updated["blocks"]], ["photo", "pullquote", "buttons", "audio"])
-        self.assertEqual(updated["blocks"][-1]["audio"]["media"], "attach://full_track")
-        self.assertEqual(updated["blocks"][-1]["caption"]["text"]["text"]["text"], "Audio oficial")
+        self.assertEqual(
+            [b["type"] for b in updated["blocks"]],
+            ["photo", "pullquote", "divider", "paragraph", "divider", "audio", "buttons", "divider", "buttons"],
+        )
+        self.assertEqual(updated["blocks"][5]["audio"]["media"], "attach://full_track")
+        self.assertEqual(updated["blocks"][5]["caption"]["text"]["text"]["text"], "Audio oficial")
+        self.assertEqual(updated["blocks"][6], original["blocks"][5])
+        self.assertEqual(updated["blocks"][8], original["blocks"][7])
         self.assertEqual(original["blocks"][-1]["type"], "buttons")
 
     def test_rejects_multiple_audio_blocks(self):
