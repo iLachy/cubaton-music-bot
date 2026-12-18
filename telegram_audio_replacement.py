@@ -97,6 +97,7 @@ def build_legacy_edit_request(
             "media": json.dumps(media, ensure_ascii=False),
         },
         "files": {
+            **({"cover": cover_file} if cover_file is not None else {}),
             file_field: (filename, audio_bytes, mime_type),
         },
     }
@@ -114,6 +115,7 @@ def build_rich_edit_request(
     filename: str = "audio-oficial.mp3",
     mime_type: str = "audio/mpeg",
     file_field: str = "full_track",
+    cover_file: tuple[str, bytes, str] | None = None,
 ) -> dict[str, Any]:
     """Build editMessageText request, changing only the existing audio block."""
     if not chat_id or isinstance(message_id, bool) or not isinstance(message_id, int) or message_id <= 0:
@@ -153,7 +155,17 @@ def build_rich_edit_request(
             }
         elif isinstance(photo, dict):
             media = photo.get("media")
-            if not isinstance(media, str) or media.startswith("attach://"):
+            if media == "attach://cover":
+                if (
+                    not isinstance(cover_file, tuple)
+                    or len(cover_file) != 3
+                    or not isinstance(cover_file[0], str)
+                    or not isinstance(cover_file[1], bytes)
+                    or not cover_file[1]
+                    or cover_file[2] not in {"image/jpeg", "image/png"}
+                ):
+                    raise AudioReplacementError("La portada reconstruida no tiene un archivo válido.")
+            elif not isinstance(media, str) or media.startswith("attach://"):
                 raise AudioReplacementError("La portada Rich Message no tiene un medio reutilizable.")
         else:
             raise AudioReplacementError("El bloque de portada Rich Message es inválido.")
