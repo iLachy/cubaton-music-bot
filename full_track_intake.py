@@ -37,7 +37,7 @@ def _normalise_artists(value: Any) -> str:
         raw_values = [str(item).strip() for item in value if str(item).strip()]
     else:
         raw_text = str(value or "")
-        raw_values = re.split(r"\\s*(?:,|&)\\s*", raw_text)
+        raw_values = re.split(r"\s*(?:,|&)\s*", raw_text)
     # Artist order and the common comma/ampersand separator are presentation
     # details; compare exact normalized artist names as an unordered set.
     normalized = sorted({_normalise_text(item) for item in raw_values if _normalise_text(item)})
