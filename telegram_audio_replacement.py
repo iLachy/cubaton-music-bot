@@ -180,7 +180,49 @@ def build_rich_edit_request(
     if audio_blocks:
         updated["blocks"][updated["blocks"].index(audio_blocks[0])] = audio_block
     else:
-        updated["blocks"].append(audio_block)
+        blocks = updated["blocks"]
+
+        def is_channel_signature(block: Any) -> bool:
+            if not isinstance(block, dict) or block.get("type") != "buttons":
+                return False
+            buttons = block.get("buttons")
+            return isinstance(buttons, list) and any(
+                isinstance(button, dict)
+                and (
+                    button.get("text") == "Cubaton Music"
+                    or button.get("url") == "https://t.me/Cubaton_Music"
+                )
+                for button in buttons
+            )
+
+        signature_index = next(
+            (index for index, block in enumerate(blocks) if is_channel_signature(block)),
+            None,
+        )
+        if signature_index is not None:
+            # The signature is the final channel button group. Its preceding
+            # divider is the footer separator; audio belongs before that footer,
+            # after the editorial metadata and before platform buttons.
+            footer_index = signature_index -  1 if (
+                signature_index > 0
+                and isinstance(blocks[signature_index - 1], dict)
+                and blocks[signature_index - 1].get("type") == "divider"
+            ) else signature_index
+            platform_index = footer_index - 1 if (
+                footer_index > 0
+                and isinstance(blocks[footer_index - 1], dict)
+                and blocks[footer_index - 1].get("type") == "buttons"
+            ) else footer_index
+            insert_at = platform_index
+        else:
+            # Older/simplified Rich Messages may not carry the channel footer.
+            # Keep audio before the first action buttons rather than after them.
+            insert_at = next(
+                (index for index, block in enumerate(blocks)
+                 if isinstance(block, dict) and block.get("type") == "buttons"),
+                len(blocks),
+            )
+        blocks.insert(insert_at, audio_block)
 
     return {
         "method": "editMessageText",
