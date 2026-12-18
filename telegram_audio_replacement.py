@@ -97,7 +97,6 @@ def build_legacy_edit_request(
             "media": json.dumps(media, ensure_ascii=False),
         },
         "files": {
-            **({"cover": cover_file} if cover_file is not None else {}),
             file_field: (filename, audio_bytes, mime_type),
         },
     }
@@ -244,6 +243,7 @@ def build_rich_edit_request(
             "rich_message": json.dumps(updated, ensure_ascii=False),
         },
         "files": {
+            **({"cover": cover_file} if cover_file is not None else {}),
             file_field: (filename, audio_bytes, mime_type),
         },
     }
