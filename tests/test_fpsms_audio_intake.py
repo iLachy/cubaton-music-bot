@@ -137,7 +137,7 @@ class FpsmsAudioIntakeTests(unittest.TestCase):
         reserved, status = service._reserve_replacement(
             "song-1",
             chat_id=-100123,
-            message_id=456,
+            message_id=457,
             update_id=101,
             allow_known_pre_edit_retry=True,
         )
