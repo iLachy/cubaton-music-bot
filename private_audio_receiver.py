@@ -36,6 +36,45 @@ class TelegramAPIError(RuntimeError):
     """Telegram Bot API returned an unsuccessful response."""
 
 
+def _response_body(response: requests.Response, method: str) -> dict[str, Any]:
+    """Read Telegram's JSON error description without exposing tokenized request URLs."""
+    try:
+        body = response.json()
+    except ValueError as error:
+        if not response.ok:
+            raise TelegramAPIError(
+                f"{method}: Telegram respondió HTTP {response.status_code} sin descripción JSON."
+            ) from error
+        raise TelegramAPIError(f"{method}: Telegram devolvió una respuesta JSON inválida.") from error
+
+    if not isinstance(body, dict) or body.get("ok") is not True:
+        description = (
+            body.get("description", "respuesta no válida")
+            if isinstance(body, dict)
+            else "respuesta no válida"
+        )
+        raise TelegramAPIError(f"{method}: HTTP {response.status_code}: {description}")
+    return body
+
+
+def _safe_error_description(error: Exception) -> str:
+    """Format request failures without ever including a bot-token URL."""
+    if isinstance(error, requests.HTTPError):
+        response = error.response
+        if response is not None:
+            try:
+                body = response.json()
+            except ValueError:
+                body = None
+            if isinstance(body, dict) and body.get("description"):
+                return f"Telegram respondió HTTP {response.status_code}: {body['description']}"
+            return f"Telegram respondió HTTP {response.status_code} sin una descripción legible."
+        return "Telegram devolvió un error HTTP."
+    if isinstance(error, requests.RequestException):
+        return f"Error de conexión con Telegram ({type(error).__name__})."
+    return str(error)
+
+
 def _api_call(
     session: requests.Session,
     token: str,
@@ -48,11 +87,7 @@ def _api_call(
         json=payload or {},
         timeout=REQUEST_TIMEOUT_SECONDS,
     )
-    response.raise_for_status()
-    body = response.json()
-    if not isinstance(body, dict) or body.get("ok") is not True:
-        description = body.get("description", "respuesta no válida") if isinstance(body, dict) else "respuesta no válida"
-        raise TelegramAPIError(f"{method}: {description}")
+    body = _response_body(response, method)
     return body.get("result")
 
 
@@ -258,11 +293,7 @@ def _edit_message(session: requests.Session, token: str, request: dict[str, Any]
     finally:
         for stream in streams:
             stream.close()
-    response.raise_for_status()
-    body = response.json()
-    if not isinstance(body, dict) or body.get("ok") is not True:
-        description = body.get("description", "respuesta no válida") if isinstance(body, dict) else "respuesta no válida"
-        raise TelegramAPIError(f"{method}: {description}")
+    body = _response_body(response, method)
     result = body.get("result")
     if not isinstance(result, dict):
         raise TelegramAPIError(f"{method}: Telegram no devolvió el mensaje editado.")
@@ -380,7 +411,7 @@ def process_update(
     ) as error:
         _send_text(
             session, token, intake_chat_id,
-            f"No pude completar la sustitución: {str(error)[:500]}. "
+            f"No pude completar la sustitución: {_safe_error_description(error)[:500]}. "
             "Si Telegram llegó a aplicar el cambio, comprueba el mensaje antes de reintentar.",
         )
     finally:
@@ -422,7 +453,7 @@ def run_receiver(
             try:
                 updates = _get_updates(session, token, offset)
             except (requests.RequestException, TelegramAPIError) as error:
-                print(f"Error temporal consultando Telegram: {error}")
+                print(f"Error temporal consultando Telegram: {_safe_error_description(error)}")
                 time.sleep(3)
                 continue
             for update in updates:
@@ -438,7 +469,7 @@ def run_receiver(
                         publication_records=publication_records,
                     )
                 except (requests.RequestException, TelegramAPIError) as error:
-                    print(f"No se pudo responder a una actualización: {error}")
+                    print(f"No se pudo responder a una actualización: {_safe_error_description(error)}")
         print("Receptor privado detenido.")
 
 
