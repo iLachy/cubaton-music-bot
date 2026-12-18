@@ -128,8 +128,9 @@ class PrivateAudioReceiverTests(unittest.TestCase):
         self.assertEqual(request["data"]["message_id"], 321)
         updated = json.loads(request["data"]["rich_message"])
         self.assertEqual(updated["blocks"][0]["photo"]["media"], "photo-file")
-        self.assertEqual(updated["blocks"][-1]["type"], "audio")
-        self.assertIn("Audio oficial", json.dumps(updated["blocks"][-1]["caption"]))
+        self.assertEqual(updated["blocks"][1]["type"], "audio")
+        self.assertEqual(updated["blocks"][2], record["rich_message"]["blocks"][1])
+        self.assertIn("Audio oficial", json.dumps(updated["blocks"][1]["caption"]))
 
     def test_rejects_record_with_production_destination(self):
         record = private_record()
