@@ -40,6 +40,7 @@ POLL_TIMEOUT_SECONDS = 10
 REQUEST_TIMEOUT_SECONDS = 25
 EDIT_TIMEOUT_SECONDS = 120
 STATE_KEY = "telegram_audio_intake"
+REPLACEMENTS_KEY = "telegram_audio_replacements"
 
 
 class IntakeError(RuntimeError):
@@ -103,6 +104,98 @@ class AudioIntakeService:
 
     def _save_state(self, state: dict[str, Any]) -> None:
         self.store.save_document(STATE_KEY, state)
+
+    def _load_replacement_state(self, *, recover_interrupted: bool = True) -> dict[str, Any]:
+        stored = self.store.load_document(REPLACEMENTS_KEY) or {}
+        if not isinstance(stored, dict):
+            raise IntakeError("El historial SQLite de sustituciones no es válido.")
+        songs = stored.get("songs", {})
+        if stored and (stored.get("version") != 1 or not isinstance(songs, dict)):
+            raise IntakeError("La versión del historial SQLite de sustituciones no es compatible.")
+        state = {"version": 1, "songs": songs}
+        changed = False
+        if recover_interrupted:
+            for entry in songs.values():
+                if isinstance(entry, dict) and entry.get("status") == "processing":
+                    entry["status"] = "unknown"
+                    entry["error"] = (
+                        "El proceso se interrumpió durante la edición. Telegram pudo "
+                        "haber aplicado el cambio; se requiere revisión manual."
+                    )
+                    changed = True
+        if changed:
+            self.store.save_document(REPLACEMENTS_KEY, state)
+        return state
+
+    def _reserve_replacement(
+        self,
+        song_key: str,
+        *,
+        chat_id: int,
+        message_id: int,
+        update_id: int | None,
+    ) -> tuple[bool, str | None]:
+        state = self._load_replacement_state()
+        previous = state["songs"].get(song_key)
+        previous_status = previous.get("status") if isinstance(previous, dict) else None
+        if previous_status in {"completed", "processing", "unknown"}:
+            return False, previous_status
+        state["songs"][song_key] = {
+            "status": "processing",
+            "chat_id": chat_id,
+            "message_id": message_id,
+            "update_id": update_id,
+            "started_at": datetime.now(timezone.utc).isoformat(),
+            "error": None,
+        }
+        self.store.save_document(REPLACEMENTS_KEY, state)
+        return True, None
+
+    def _mark_replacement_unknown(self, song_key: str, error: Exception) -> None:
+        state = self._load_replacement_state(recover_interrupted=False)
+        entry = state["songs"].get(song_key)
+        if not isinstance(entry, dict):
+            entry = {"chat_id": self._target_chat_id}
+            state["songs"][song_key] = entry
+        entry.update(
+            status="unknown",
+            error=str(error)[:1000],
+            updated_at=datetime.now(timezone.utc).isoformat(),
+        )
+        self.store.save_document(REPLACEMENTS_KEY, state)
+
+    def _complete_replacement(
+        self,
+        song_key: str,
+        *,
+        publication_format: str,
+        request: dict[str, Any],
+        chat_id: int,
+        message_id: int,
+        update_id: int | None,
+    ) -> None:
+        state = self._load_replacement_state(recover_interrupted=False)
+        entry = state["songs"].get(song_key)
+        if not isinstance(entry, dict) or entry.get("status") != "processing":
+            raise IntakeError("Se perdió la reserva SQLite de la sustitución; requiere revisión.")
+        if publication_format == "rich":
+            try:
+                rich_message = json.loads(request["data"]["rich_message"])
+            except (KeyError, TypeError, json.JSONDecodeError) as error:
+                raise IntakeError("No se pudo guardar la estructura Rich Message editada.") from error
+            if not isinstance(rich_message, dict) or not isinstance(rich_message.get("blocks"), list):
+                raise IntakeError("La estructura Rich Message editada no es válida.")
+            entry["rich_message"] = rich_message
+        entry.update(
+            status="completed",
+            chat_id=chat_id,
+            message_id=message_id,
+            publication_format=publication_format,
+            update_id=update_id,
+            completed_at=datetime.now(timezone.utc).isoformat(),
+            error=None,
+        )
+        self.store.save_document(REPLACEMENTS_KEY, state)
 
     def _send_text(self, chat_id: int, text: str, reply_markup: dict[str, Any] | None = None) -> None:
         payload: dict[str, Any] = {"chat_id": chat_id, "text": text, "disable_web_page_preview": True}
@@ -242,6 +335,7 @@ class AudioIntakeService:
 
     def _publication_records(self) -> list[tuple[str, dict[str, Any]]]:
         state = self.store.load_document("telegram_messages")
+        replacements = self._load_replacement_state()
         if not isinstance(state, dict) or state.get("version") != 1 or not isinstance(state.get("songs"), dict):
             raise IntakeError("No se pudo cargar el estado de publicaciones de Telegram.")
         records = []
@@ -252,6 +346,10 @@ class AudioIntakeService:
             if not isinstance(cover, dict) or not isinstance(preview, dict):
                 continue
             rich_message = song.get("rich_message")
+            replacement = replacements["songs"].get(song_key)
+            if isinstance(replacement, dict) and replacement.get("status") == "completed":
+                if isinstance(replacement.get("rich_message"), dict):
+                    rich_message = replacement["rich_message"]
             has_sent_preview = preview.get("status") == "sent"
             rich_without_preview = preview.get("status") == "not_available" and isinstance(rich_message, dict) and isinstance(rich_message.get("blocks"), list)
             if cover.get("status") != "sent" or not (has_sent_preview or rich_without_preview):
@@ -318,7 +416,7 @@ class AudioIntakeService:
             "duration_seconds": int(round(float(audio.info.length))),
         }
 
-    def _edit(self, record: dict[str, Any], audio_bytes: bytes, metadata: dict[str, Any]) -> tuple[dict[str, Any], str]:
+    def _edit(self, record: dict[str, Any], audio_bytes: bytes, metadata: dict[str, Any]) -> tuple[dict[str, Any], str, dict[str, Any]]:
         if self._target_chat_id is None:
             raise IntakeError("No se ha validado el canal de destino.")
         song = record["song_data"]
@@ -364,9 +462,15 @@ class AudioIntakeService:
         result_chat = result.get("chat")
         if result.get("message_id") != common["message_id"] or not isinstance(result_chat, dict) or result_chat.get("id") != self._target_chat_id:
             raise IntakeError("Telegram devolvió un mensaje distinto del destino verificado.")
-        return result, fmt
+        return result, fmt, request
 
-    def _handle_audio(self, message: dict[str, Any], state: dict[str, Any]) -> None:
+    def _handle_audio(
+        self,
+        message: dict[str, Any],
+        state: dict[str, Any],
+        *,
+        update_id: int | None = None,
+    ) -> None:
         now = int(time.time())
         if state["active_until"] <= now:
             self._send_text(self.allowed_user_id, "No hay una sesión activa. Usa /recibir_audio para iniciar una.")
@@ -386,6 +490,7 @@ class AudioIntakeService:
             return
 
         path: Path | None = None
+        reserved_song_key: str | None = None
         try:
             path = self._download_audio(file_id, attachment.get("file_size"))
             metadata = self._extract_metadata(path, attachment)
@@ -406,7 +511,37 @@ class AudioIntakeService:
             audio_bytes = path.read_bytes()
             if not (audio_bytes.startswith(b"ID3") or (len(audio_bytes) > 1 and audio_bytes[0] == 0xFF and (audio_bytes[1] & 0xE0) == 0xE0)):
                 raise ValueError("El archivo no contiene una cabecera MP3 válida.")
-            _, fmt = self._edit(record, audio_bytes, metadata)
+            target_message_id = (
+                record["cover"]["message_id"]
+                if detect_publication_format(record) == "rich" and record["preview"].get("status") == "not_available"
+                else record["preview"]["message_id"]
+            )
+            reserved, previous_status = self._reserve_replacement(
+                match["match"]["song_key"],
+                chat_id=self._target_chat_id or 0,
+                message_id=target_message_id,
+                update_id=update_id,
+            )
+            if not reserved:
+                if previous_status == "completed":
+                    self._send_text(self.allowed_user_id, "Esta publicación ya recibió el audio completo. No se realizó otra edición.")
+                else:
+                    self._send_text(
+                        self.allowed_user_id,
+                        "Esta publicación tiene una sustitución en curso o de resultado incierto. No la repetiré automáticamente; comprueba el mensaje antes de reintentar.",
+                    )
+                return
+            reserved_song_key = match["match"]["song_key"]
+            _, fmt, edit_request = self._edit(record, audio_bytes, metadata)
+            self._complete_replacement(
+                reserved_song_key,
+                publication_format=fmt,
+                request=edit_request,
+                chat_id=self._target_chat_id or 0,
+                message_id=target_message_id,
+                update_id=update_id,
+            )
+            reserved_song_key = None
             self._send_text(
                 self.allowed_user_id,
                 "Audio recibido y analizado.\n"
@@ -419,6 +554,11 @@ class AudioIntakeService:
                 ),
             )
         except (requests.RequestException, MutagenError, AudioReplacementError, ValueError, OSError, IntakeError) as error:
+            if reserved_song_key is not None:
+                try:
+                    self._mark_replacement_unknown(reserved_song_key, error)
+                except Exception:
+                    log.exception("No se pudo persistir el estado incierto de la sustitución.")
             log.exception("No se pudo procesar el audio recibido.")
             try:
                 self._send_text(self.allowed_user_id, f"No pude completar la sustitución: {str(error)[:350]}. No reenvíes el archivo hasta comprobar el mensaje.")
@@ -445,7 +585,7 @@ class AudioIntakeService:
             else:
                 self._send_text(self.allowed_user_id, "No hay ninguna sesión activa.")
         elif message.get("audio") or message.get("document"):
-            self._handle_audio(message, state)
+            self._handle_audio(message, state, update_id=update.get("update_id") if isinstance(update.get("update_id"), int) else None)
 
     def _expire_session(self, state: dict[str, Any]) -> None:
         if state["active_until"] and state["active_until"] <= int(time.time()):
