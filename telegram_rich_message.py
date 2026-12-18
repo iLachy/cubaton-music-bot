@@ -108,7 +108,7 @@ def build_rich_message(cancion: dict, preview: dict | None = None) -> dict:
         {"type": "pullquote", "text": ["🎵 ", {"type": "italic", "text": title}]},
         {"type": "divider"},
         {"type": "heading", "size": 3, "text": f"🎤 {artists}"},
-        {"type": "paragraph", "text": ["📀 ", {"type": "italic", "text": album}]},
+        {"type": "paragraph", "text": ["💽 ", {"type": "italic", "text": album}]},
     ]
 
     if release_date:
