@@ -26,6 +26,7 @@ from mutagen.mp3 import MP3
 from config import TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
 from full_track_intake import match_submitted_audio
 from state_store import SQLiteStateStore, database_path
+from telegram_rich_message import _download_cover, build_rich_message
 from telegram_audio_replacement import (
     AudioReplacementError,
     build_legacy_edit_request,
@@ -339,19 +340,54 @@ class AudioIntakeService:
         if not isinstance(state, dict) or state.get("version") != 1 or not isinstance(state.get("songs"), dict):
             raise IntakeError("No se pudo cargar el estado de publicaciones de Telegram.")
         records = []
+        recovered_any = False
         for song_key, song in state["songs"].items():
             if not isinstance(song, dict) or not isinstance(song.get("song_data"), dict):
                 continue
             cover, preview = song.get("cover"), song.get("preview")
             if not isinstance(cover, dict) or not isinstance(preview, dict):
                 continue
+
             rich_message = song.get("rich_message")
             replacement = replacements["songs"].get(song_key)
             if isinstance(replacement, dict) and replacement.get("status") == "completed":
                 if isinstance(replacement.get("rich_message"), dict):
                     rich_message = replacement["rich_message"]
+
             has_sent_preview = preview.get("status") == "sent"
-            rich_without_preview = preview.get("status") == "not_available" and isinstance(rich_message, dict) and isinstance(rich_message.get("blocks"), list)
+            rich_without_preview = preview.get("status") == "not_available"
+
+            # A sent preview sharing the cover message_id proves this is a
+            # Rich Message. For no-preview posts, only the explicit format
+            # marker written by the Rich publisher can distinguish them from
+            # an incomplete legacy photo-only publication.
+            confirmed_rich = (
+                has_sent_preview
+                and cover.get("message_id") == preview.get("message_id")
+            ) or (
+                rich_without_preview
+                and song.get("publication_format") == "rich"
+            )
+
+            if (
+                not isinstance(rich_message, dict)
+                and confirmed_rich
+                and cover.get("status") == "sent"
+            ):
+                try:
+                    preview_data = (
+                        {"bytes": b"recovery-placeholder", "extension": "mp3", "mime": "audio/mpeg"}
+                        if has_sent_preview else None
+                    )
+                    rich_message = build_rich_message(song["song_data"], preview_data)
+                    song["rich_message"] = rich_message
+                    song["rich_message_recovered_at"] = datetime.now(timezone.utc).isoformat()
+                    recovered_any = True
+                    log.info("Estructura Rich Message reconstruida desde song_data para %s.", song_key)
+                except (KeyError, TypeError, ValueError) as error:
+                    log.warning("No se pudo reconstruir el Rich Message de %s: %s", song_key, error)
+                    continue
+
             if cover.get("status") != "sent" or not (has_sent_preview or rich_without_preview):
                 continue
             record = {
@@ -359,12 +395,16 @@ class AudioIntakeService:
                 "cover": cover,
                 "preview": preview,
                 "rich_message": rich_message,
+                "publication_format": song.get("publication_format"),
             }
             try:
                 detect_publication_format(record)
             except AudioReplacementError:
                 continue
             records.append((song_key, record))
+
+        if recovered_any:
+            self.store.save_document("telegram_messages", state)
         return records
 
     def _download_audio(self, file_id: str, declared_size: Any) -> Path:
@@ -436,7 +476,21 @@ class AudioIntakeService:
             rich_message = record.get("rich_message")
             if not isinstance(rich_message, dict):
                 raise AudioReplacementError("Falta la estructura Rich Message persistida.")
-            request = build_rich_edit_request(**common, rich_message=rich_message)
+            cover_file = None
+            if any(
+                isinstance(block, dict)
+                and block.get("type") == "photo"
+                and isinstance(block.get("photo"), dict)
+                and block["photo"].get("media") == "attach://cover"
+                for block in rich_message.get("blocks", [])
+            ):
+                cover_bytes, cover_mime, cover_name = _download_cover(song.get("portada_url"))
+                cover_file = (cover_name, cover_bytes, cover_mime)
+            request = build_rich_edit_request(
+                **common,
+                rich_message=rich_message,
+                cover_file=cover_file,
+            )
 
         streams = []
         files = {}
