@@ -105,7 +105,7 @@ class AudioIntakeService:
     def _save_state(self, state: dict[str, Any]) -> None:
         self.store.save_document(STATE_KEY, state)
 
-    def _load_replacement_state(self, *, recover_interrupted: bool = True) -> dict[str, Any]:
+    def _load_replacement_state(self, *, recover_interrupted: bool = False) -> dict[str, Any]:
         stored = self.store.load_document(REPLACEMENTS_KEY) or {}
         if not isinstance(stored, dict):
             raise IntakeError("El historial SQLite de sustituciones no es válido.")
@@ -598,6 +598,9 @@ class AudioIntakeService:
         self._validate_startup()
         self._acquire_singleton_lock()
         try:
+            # Convert a prior process's unfinished edit to an uncertain state once,
+            # at startup. Never do this during ordinary polling or reservation.
+            self._load_replacement_state(recover_interrupted=True)
             state = self._load_state()
             if state["active_until"] <= int(time.time()):
                 state["active_until"] = 0
