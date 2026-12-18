@@ -45,6 +45,16 @@ class FullTrackIntakeMatchingTests(unittest.TestCase):
         result = match_submitted_audio(audio, [record()])
         self.assertEqual(result["status"], "matched")
 
+    def test_artist_comma_and_ampersand_separators_match_exact_artist_set(self):
+        audio = dict(self.audio, artist="Yulien Oviedo & Musteerifa")
+        self.assertEqual(
+            match_submitted_audio(
+                audio,
+                [record(artists="Musteerifa, Yulien Oviedo")],
+            )["status"],
+            "matched",
+        )
+
     def test_duration_outside_tolerance_does_not_match(self):
         audio = dict(self.audio, duration_seconds=184)
         self.assertEqual(
