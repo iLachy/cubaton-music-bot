@@ -42,6 +42,7 @@ REQUEST_TIMEOUT_SECONDS = 25
 EDIT_TIMEOUT_SECONDS = 120
 STATE_KEY = "telegram_audio_intake"
 REPLACEMENTS_KEY = "telegram_audio_replacements"
+PRE_EDIT_RICH_ERROR = "Falta la estructura Rich Message persistida."
 
 
 class IntakeError(RuntimeError):
@@ -135,11 +136,20 @@ class AudioIntakeService:
         chat_id: int,
         message_id: int,
         update_id: int | None,
+        allow_known_pre_edit_retry: bool = False,
     ) -> tuple[bool, str | None]:
         state = self._load_replacement_state()
         previous = state["songs"].get(song_key)
         previous_status = previous.get("status") if isinstance(previous, dict) else None
-        if previous_status in {"completed", "processing", "unknown"}:
+        retryable_pre_edit_failure = (
+            allow_known_pre_edit_retry
+            and previous_status == "unknown"
+            and isinstance(previous, dict)
+            and previous.get("error") == PRE_EDIT_RICH_ERROR
+            and previous.get("chat_id") == chat_id
+            and previous.get("message_id") == message_id
+        )
+        if previous_status in {"completed", "processing", "unknown"} and not retryable_pre_edit_failure:
             return False, previous_status
         state["songs"][song_key] = {
             "status": "processing",
@@ -475,7 +485,7 @@ class AudioIntakeService:
         else:
             rich_message = record.get("rich_message")
             if not isinstance(rich_message, dict):
-                raise AudioReplacementError("Falta la estructura Rich Message persistida.")
+                raise AudioReplacementError(PRE_EDIT_RICH_ERROR)
             cover_file = None
             if any(
                 isinstance(block, dict)
@@ -575,6 +585,7 @@ class AudioIntakeService:
                 chat_id=self._target_chat_id or 0,
                 message_id=target_message_id,
                 update_id=update_id,
+                allow_known_pre_edit_retry=True,
             )
             if not reserved:
                 if previous_status == "completed":
