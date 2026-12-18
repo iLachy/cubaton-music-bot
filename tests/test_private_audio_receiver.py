@@ -1,6 +1,7 @@
 import json
 import tempfile
 import unittest
+import requests
 from pathlib import Path
 
 from private_audio_receiver import (
@@ -8,8 +9,11 @@ from private_audio_receiver import (
     _authorized_private_message,
     _load_publication_records,
     _mp3_attachment,
+    _safe_error_description,
+    _response_body,
     build_edit_request,
     format_match_reply,
+    TelegramAPIError,
 )
 from telegram_audio_replacement import AudioReplacementError
 
@@ -45,6 +49,35 @@ class PrivateAudioReceiverTests(unittest.TestCase):
             "chat": {"id": 123456, "type": "private"},
             "from": {"id": 123456, "is_bot": False},
         }
+
+
+    def test_http_error_reports_telegram_description_without_tokenized_url(self):
+        response = requests.Response()
+        response.status_code = 400
+        response.url = "https://api.telegram.org/botSECRET_TOKEN/editMessageText"
+        response._content = b'{"ok":false,"error_code":400,"description":"Bad Request: invalid rich message"}'
+        error = requests.HTTPError("400 Client Error: Bad Request for url: " + response.url, response=response)
+        description = _safe_error_description(error)
+        self.assertIn("Bad Request: invalid rich message", description)
+        self.assertNotIn("SECRET_TOKEN", description)
+        self.assertNotIn("api.telegram.org", description)
+
+    def test_telegram_error_body_is_parsed_before_http_status_is_raised(self):
+        response = requests.Response()
+        response.status_code = 400
+        response._content = b'{"ok":false,"error_code":400,"description":"Bad Request: invalid rich message"}'
+        with self.assertRaisesRegex(TelegramAPIError, "invalid rich message"):
+            _response_body(response, "editMessageText")
+
+    def test_non_json_http_error_does_not_expose_request_url(self):
+        response = requests.Response()
+        response.status_code = 502
+        response.url = "https://api.telegram.org/botSECRET_TOKEN/getFile"
+        response._content = b"upstream failure"
+        error = requests.HTTPError("502 Server Error for url: " + response.url, response=response)
+        description = _safe_error_description(error)
+        self.assertIn("502", description)
+        self.assertNotIn("SECRET_TOKEN", description)
 
     def test_authorizes_only_configured_private_user(self):
         self.assertTrue(_authorized_private_message(self.message, 123456))
