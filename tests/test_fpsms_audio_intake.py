@@ -144,7 +144,7 @@ class FpsmsAudioIntakeTests(unittest.TestCase):
             }
         })
         service, _ = self.make_service(store)
-        recovered = service._load_replacement_state()
+        recovered = service._load_replacement_state(recover_interrupted=True)
         self.assertEqual(recovered["songs"]["song-1"]["status"], "unknown")
         self.assertIn("revisión manual", recovered["songs"]["song-1"]["error"])
 
