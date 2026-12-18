@@ -269,12 +269,14 @@ def send_rich_message(
         if message_id <= 0:
             raise RuntimeError("Telegram no devolvió un message_id válido.")
 
-        returned_rich_message = payload.get("result", {}).get("rich_message")
+        # Persist the exact structure submitted to Telegram. The Bot API may
+        # return only message_id and omit result.rich_message; relying on that
+        # optional response field leaves published messages impossible to edit.
         publication_state.mark_rich_message_sent(
             song_key,
             message_id,
             has_preview=has_preview,
-            rich_message=returned_rich_message if isinstance(returned_rich_message, dict) else None,
+            rich_message=rich_message,
         )
         mode = "con preview" if has_preview else "sin preview"
         print(f"Rich Message B enviado en un solo mensaje ({mode}).")
